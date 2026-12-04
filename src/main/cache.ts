@@ -56,7 +56,7 @@ export class AppCache {
 
   async usage(): Promise<CacheUsage> {
     if (this.clearing) return (await this.clearing).usage
-    return this.process(false)
+    return this.process('measure')
   }
 
   clear(): Promise<CacheCleanup> {
@@ -64,14 +64,21 @@ export class AppCache {
     return this.clearing
   }
 
+  async clearInstalledUpdates(): Promise<void> {
+    if (this.updatesBusy()) return
+    await this.process('installed')
+  }
+
   private async cleanup(): Promise<CacheCleanup> {
-    const cleared = await this.process(true)
-    const usage = await this.process(false)
+    const cleared = await this.process('clear')
+    const usage = await this.process('measure')
     return { freed: cleared.updates + cleared.covers + cleared.web, skipped: cleared.skipped, usage }
   }
 
-  private async process(remove: boolean): Promise<CacheUsage> {
+  private async process(mode: 'measure' | 'clear' | 'installed'): Promise<CacheUsage> {
+    const remove = mode !== 'measure'
     const totals: CacheUsage = { covers: 0, updates: 0, web: 0, skipped: 0, updatesBusy: this.updatesBusy() }
+    const includeTemporary = mode !== 'installed' && !totals.updatesBusy
     async function attempt(operation: () => Promise<void>): Promise<void> {
       try { await operation() }
       catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') totals.skipped++ }
@@ -89,19 +96,13 @@ export class AppCache {
         if (remove) await rmdir(path)
       }
     }
-    const covers = join(this.data, 'covers')
-    await attempt(async () => {
-      for (const name of await entries(covers)) {
-        if (/^[a-f\d]{64}\.thumb$/i.test(name)) await attempt(() => visit(join(covers, name), 'covers'))
-      }
-    })
     const root = join(this.data, 'update-cache')
     await attempt(async () => {
       const report = await metadata(join(root, 'portable-result.json'))
       for (const name of await entries(root)) {
         const path = join(root, name)
         const zip = /^episode-herald-(\d+\.\d+\.\d+)-win-x64-portable\.zip$/.exec(name)
-        const abandonedDownload = !totals.updatesBusy && /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}\.partial$/i.test(name)
+        const abandonedDownload = includeTemporary && /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}\.partial$/i.test(name)
         if ((zip && compareVersion(zip[1], this.version) <= 0) || abandonedDownload) {
           await attempt(() => visit(path, 'updates'))
         } else if (/^p-[a-z\d]{6}$/i.test(name)) {
@@ -117,8 +118,15 @@ export class AppCache {
       const pending = join(nsis, 'pending')
       for (const name of await entries(pending)) {
         const exe = /^episode-herald-(\d+\.\d+\.\d+)-setup\.exe$/.exec(name)
-        const temporary = !totals.updatesBusy && /^(?:[0-2]-)?temp-episode-herald-\d+\.\d+\.\d+-setup\.exe$/.test(name)
+        const temporary = includeTemporary && /^(?:[0-2]-)?temp-episode-herald-\d+\.\d+\.\d+-setup\.exe$/.test(name)
         if ((exe && compareVersion(exe[1], this.version) <= 0) || temporary) await attempt(() => visit(join(pending, name), 'updates'))
+      }
+    })
+    if (mode === 'installed') return totals
+    const covers = join(this.data, 'covers')
+    await attempt(async () => {
+      for (const name of await entries(covers)) {
+        if (/^[a-f\d]{64}\.thumb$/i.test(name)) await attempt(() => visit(join(covers, name), 'covers'))
       }
     })
     await attempt(async () => {

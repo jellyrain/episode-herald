@@ -64,6 +64,35 @@ test('reclaims legacy completed backups, consumed archives and thumbnails with a
   assert.equal((await cache.clear()).freed, 0)
 })
 
+test('automatic cleanup removes installed packages and completed backups but preserves pending updates and personal caches', async t => {
+  const { root, data, folder, cache, put, job, setBusy } = await fixture(t)
+  const updater = join(root, 'episode-herald-updater')
+  const pending = join(updater, 'pending')
+  const zip = 'episode-herald-1.10.0-win-x64-portable.zip'
+  const old = [
+    await put(join(root, zip)), await put(join(root, 'episode-herald-1.9.0-win-x64-portable.zip')),
+    await put(join(pending, 'episode-herald-1.10.0-setup.exe')), await put(join(updater, 'installer.exe')),
+    await put(join(updater, 'current.blockmap')), await job('older1', '1.9.0'), await job('latest', '1.10.0')
+  ]
+  await put(join(root, 'portable-result.json'), JSON.stringify({ ok: true, version: '1.10.0', backup: join(root, 'p-latest', 'previous') }))
+  const keep = [
+    await put(join(root, 'episode-herald-1.11.0-win-x64-portable.zip')), await put(join(pending, 'episode-herald-1.11.0-setup.exe')),
+    await put(join(pending, 'update-info.json')), await job('future', '1.11.0'), await job('failed', '1.9.0'),
+    await put(join(root, 'p-failed', 'new', 'episode-herald', 'episode-herald.exe')),
+    await put(join(data, 'hongguo.sqlite')), await put(join(data, 'covers', 'a'.repeat(64) + '.thumb')),
+    await put(join(folder, zip)), await put(join(root, 'user.zip'))
+  ]
+  setBusy(true)
+  await cache.clearInstalledUpdates()
+  assert.ok(old.every(existsSync))
+  setBusy(false)
+  await cache.clearInstalledUpdates()
+  await cache.clearInstalledUpdates()
+  assert.ok(old.every(path => !existsSync(path)))
+  assert.ok(keep.every(existsSync))
+  assert.equal((await cache.usage()).web, 19)
+})
+
 test('keeps active updater files, incomplete swaps, failed recovery and unrecognized workdirs', async t => {
   const { root, cache, put, job, setBusy } = await fixture(t)
   const failed = await job('failed', '1.9.0')
@@ -92,6 +121,7 @@ test('ignores directory links instead of following them into unrelated data', as
   await mkdir(root, { recursive: true })
   await symlink(external, join(data,'covers'), 'junction')
   await symlink(external, join(root,'episode-herald-updater'), 'junction')
+  await cache.clearInstalledUpdates()
   assert.equal((await cache.clear()).freed,19)
   assert.ok(existsSync(cover) && existsSync(setup))
 })

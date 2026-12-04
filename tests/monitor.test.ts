@@ -541,6 +541,28 @@ test('a listed reservation is polled with the latest release and reports only ve
   assert.equal(notices.length, 1)
 })
 
+test('a 第四期 album entry without an index shows as reservable and notifies once on premiere', async context => {
+  const { monitor, provider, notices } = fixture(context)
+  provider.add(first, '最强妈宝兔第三季', [episode1])
+  provider.add(second, '最强妈宝兔第四期')
+  provider.entries.get(first)!.seasons = [{ id: second, title: '最强妈宝兔第四期' }]
+  provider.failures.set(second, Object.assign(new Error(), { code: 'ANONYMOUS_LIMITED' }))
+  await monitor.follow(first)
+  const pending = await monitor.checkNow()
+  assert.equal(pending.watches[0].lastError, undefined)
+  assert.deepEqual(pending.watches[0].reservationSeasons, [{ id: second, index: 4 }])
+  assert.equal(watchSummary(pending.watches[0], pending.events).result, '第 4 季可预约')
+  assert.equal(notices.length, 0)
+
+  provider.failures.clear()
+  provider.episodes.set(second, [episode2])
+  await monitor.checkNow()
+  const released = await monitor.checkNow()
+  assert.deepEqual(released.watches[0].reservationSeasons, [])
+  assert.deepEqual(released.events.map(e => [e.seriesId, e.kind]), [[second, 'episodes']])
+  assert.equal(notices.length, 1)
+})
+
 test('a missing count and anonymous restriction on an unnumbered related work do not imply a reservation', async context => {
   const { monitor, provider } = fixture(context)
   provider.add(first, '已上线', [episode1])

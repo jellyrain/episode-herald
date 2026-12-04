@@ -28,6 +28,7 @@ export function createAppUpdates(dataPath: string, portable: boolean, changed: (
   let state: AppUpdate = { currentVersion, portable, phase: supported ? 'idle' : 'development' }
   const updateBusy = (): boolean => ['checking', 'downloading', 'ready', 'installing'].includes(state.phase)
   const storage = new AppCache(dataPath, currentVersion, updateBusy, session.defaultSession)
+  let updateCleanup: Promise<void> = Promise.resolve()
   const publish = (details: Omit<AppUpdate, 'currentVersion' | 'portable'>): void => {
     state = { currentVersion, portable, ...details }
     changed(state)
@@ -52,9 +53,14 @@ export function createAppUpdates(dataPath: string, portable: boolean, changed: (
       void storage.clearing.then(check, check)
       return state
     }
+    // The running version confirms which packages have been installed. The first
+    // check runs after launch; later checks retry any files the installer still held.
+    updateCleanup = storage.clearInstalledUpdates().catch(error => console.warn('[清理更新文件]', error))
     publish({ phase: 'checking' })
-    if (updater) void updater.checkForUpdates().then(result => result?.downloadPromise).catch(failed)
-    else void checkPortable().catch(failed)
+    void updateCleanup.then(async () => {
+      if (updater) await updater.checkForUpdates().then(result => result?.downloadPromise)
+      else await checkPortable()
+    }).catch(failed)
     return state
   }
   if (updater) {
@@ -63,6 +69,7 @@ export function createAppUpdates(dataPath: string, portable: boolean, changed: (
     updater.autoDownload = true
     updater.autoInstallOnAppQuit = true
     updater.disableWebInstaller = true
+    updater.disableDifferentialDownload = true // The previous installer is removed after use.
     updater.on('update-not-available', () => publish({ phase: 'current' }))
     updater.on('update-available', info => publish({ phase: 'downloading', version: info.version, percent: 0 }))
     updater.on('download-progress', progress => {
@@ -79,8 +86,8 @@ export function createAppUpdates(dataPath: string, portable: boolean, changed: (
   }
   return {
     status: () => state,
-    cacheUsage: () => storage.usage(),
-    clearCache: () => storage.clear(),
+    cacheUsage: () => updateCleanup.then(() => storage.usage()),
+    clearCache: () => updateCleanup.then(() => storage.clear()),
     check,
     async install(): Promise<void> {
       if (state.phase !== 'ready') throw new Error('没有可安装的应用更新。')

@@ -3,7 +3,7 @@ import type { SeasonCard } from './types'
 /** Some catalogue rows omit the season number or use zero for an unknown number. */
 export function seasonNumber(season: SeasonCard): number | undefined {
   if (typeof season.index === 'number' && Number.isSafeInteger(season.index) && season.index > 0) return season.index
-  const match = /第\s*(\d{1,3}|[一二三四五六七八九十]{1,3})\s*季(?=\s*(?:$|[!?:·(—-]))/u.exec(season.title.normalize('NFKC'))
+  const match = /第\s*(\d{1,3}|[一二三四五六七八九十]{1,3})\s*[季期](?=\s*(?:$|[!?:·(—-]))/u.exec(season.title.normalize('NFKC'))
   if (!match) return undefined
   const number = match[1]
   if (/^\d+$/.test(number)) return Number(number) || undefined
