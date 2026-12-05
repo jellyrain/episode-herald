@@ -13,8 +13,14 @@ export function normalizeOfficial(input: unknown): OfficialQqDraft {
   }
   const appId = v.appId.trim(), targetId = v.targetId.trim()
   if ((appId || v.enabled) && !/^\d{1,24}$/.test(appId)) throw new UserFacingError('请填写 QQ 开放平台提供的 AppID。')
-  if ((targetId || v.enabled) && !/^[\w-]{1,128}$/.test(targetId)) throw new UserFacingError('请填写此机器人收到的用户或群 OpenID。')
+  if (v.enabled && !targetId) throw new UserFacingError('请先点击「去 QQ 绑定」选择接收会话。')
+  if (targetId && !/^[\w-]{1,128}$/.test(targetId)) throw new UserFacingError('接收方 OpenID 格式有误，可点击「去 QQ 绑定」重新获取。')
   return { appId, targetId, enabled: v.enabled, targetType: v.targetType, secret: v.secret }
+}
+
+export function readOfficialSecret(cipher: string, decrypt: (cipher: string) => string): string {
+  try { return decrypt(cipher) }
+  catch { throw new UserFacingError('无法解密 AppSecret，请重新填写。') }
 }
 
 export class OfficialQq {
@@ -26,9 +32,7 @@ export class OfficialQq {
     if (!config.appId || !config.cipher) throw new UserFacingError('请先保存 AppID 和 AppSecret。')
     if (this.cached && this.cached.appId === config.appId && this.cached.cipher === config.cipher &&
         this.cached.expires > Date.now()) return this.cached.token
-    let clientSecret: string
-    try { clientSecret = this.decrypt(config.cipher) }
-    catch { throw new UserFacingError('无法解密 AppSecret，请重新填写。') }
+    const clientSecret = readOfficialSecret(config.cipher, this.decrypt)
     let response: Response
     try {
       response = await this.request('https://bots.qq.com/app/getAppAccessToken', { method: 'POST',

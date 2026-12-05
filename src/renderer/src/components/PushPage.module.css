@@ -9,6 +9,9 @@
 .secret, .actions { display: flex; align-items: center; gap: 10px; }
 .secret > :first-child { flex: 1; min-width: 0; }
 .actions { flex-wrap: wrap; }
+.bindingCode { letter-spacing: .1em; user-select: all; }
+.manualRecipient summary { color: var(--muted); cursor: pointer; font-size: 12px; }
+.manualRecipient label { margin-top: 8px; }
 .content .feedback { margin-top: 12px; color: var(--success); }
 .providers { margin-bottom: 12px; }
 .history { margin-top: 16px; }

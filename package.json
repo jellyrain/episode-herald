@@ -28,6 +28,7 @@
     "@electron-toolkit/preload": "^3.0.2",
     "@electron-toolkit/utils": "^4.0.0",
     "@radix-ui/themes": "^3.3.0",
+    "@tencent-connect/qqbot-nodejs": "1.1.0",
     "electron-updater": "6.8.11",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",

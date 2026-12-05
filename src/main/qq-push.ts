@@ -110,8 +110,9 @@ export class QqPush {
 
   async checkConnection(channel?: 'official'): Promise<string> {
     if (channel === 'official') {
-      await this.official.token(this.store.officialConfig())
-      return '官方机器人鉴权成功，可发送测试消息验证接收端。'
+      const config = this.store.officialConfig()
+      await this.official.token(config)
+      return config.targetId ? '官方机器人鉴权成功，可发送测试消息验证接收端。' : '官方机器人鉴权成功。点击「去 QQ 绑定」选择接收会话。'
     }
     const data = await this.call(this.store.qqConfig(), 'get_login_info', {})
     if (!/^\d+$/.test(String(data.user_id))) throw new UserFacingError('未获取到机器人 QQ 号，请检查登录状态。')

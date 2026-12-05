@@ -37,7 +37,7 @@ Windows 桌面通知、OneBot 和 QQ 官方机器人均可独立启用。每条�
 
 使用 QQ 时，在已登录的 OneBot v11 机器人（如 SnowLuma）开启 HTTP 服务。打开「推送 → QQ 机器人」，填写从这台电脑能访问的 HTTP 服务地址、该服务的 Access Token（如已设置），选择私聊或群聊并填写接收 QQ 号或群号。开启通道并保存后，可以先点「测试连接」确认机器人账号，再点「发送测试消息」验证接收端。[OneBot v11 发送接口](https://github.com/botuniverse/onebot-11/blob/master/api/public.md)
 
-使用官方机器人时，打开「推送 → QQ 机器人 → QQ 官方机器人」，填写该机器人的 AppID 和 AppSecret。私聊填写同一个机器人收到的私聊消息事件中的 `author.user_openid`，群聊填写群消息事件中的 `group_openid`。使用 OpenClaw 时也可从同一机器人的 `qqbot:c2c:<OpenID>` 或 `qqbot:group:<OpenID>` 目标中复制末尾的标识。保存后先测试连接，再发送测试消息确认接收。主动消息受平台权限和额度限制。[QQ 开放平台](https://q.qq.com/) · [腾讯官方 SDK 主动推送示例](https://github.com/tencent-connect/qqbot-nodejs/blob/main/USAGE.md)
+使用官方机器人时，打开「推送 → QQ 机器人 → QQ 官方机器人」，填写 AppID 和 AppSecret，选择私聊或群聊，点「去 QQ 绑定」。看到六位绑定码后，在两分钟内私聊该机器人发送绑定码，或在目标群 @机器人后发送绑定码。应用识别会话后，打开推送开关，点「保存配置」，再点「发送测试消息」确认接收。已有 OpenID 也可展开「手动填写 OpenID」。绑定需要机器人能接收所选会话的消息，主动推送受平台权限和额度限制。[QQ 开放平台](https://q.qq.com/) · [腾讯官方 SDK 使用指南](https://github.com/tencent-connect/qqbot-nodejs/blob/main/USAGE.md)
 
 「最近推送」默认收起，展开可查看最近 50 条记录。机器人明确拒绝的消息可以手动重试。连接中断且收不到回执时显示「待核实」，请以 QQ 聊天记录为准。Access Token 和 AppSecret 均在本机加密保存，也可随加密备份迁移。
 

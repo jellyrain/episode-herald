@@ -144,6 +144,7 @@ export interface QqPushDraft extends QqPushConfig {
 }
 export type OfficialQqConfig = Omit<QqPushConfig, 'endpoint'> & { appId: string }
 export type OfficialQqDraft = OfficialQqConfig & { secret?: string }
+export type OfficialQqBindingDraft = Pick<OfficialQqDraft, 'appId' | 'secret' | 'targetType'>
 export type DeliveryStatus = 'pending' | 'sending' | 'sent' | 'failed' | 'unknown' | 'skipped'
 export interface PushDelivery {
   id: string
@@ -202,6 +203,8 @@ export interface HongguoAPI {
   pushPanel(): Promise<Result<PushPanel>>
   saveQqPush(config: QqPushDraft): Promise<Result<PushPanel>>
   saveOfficialQq(config: OfficialQqDraft): Promise<Result<PushPanel>>
+  bindOfficialQq(config: OfficialQqBindingDraft, onReady: (code: string) => void): Promise<Result<string | null>>
+  cancelOfficialQqBinding(): Promise<Result<void>>
   checkQqConnection(channel?: 'official'): Promise<Result<string>>
   testQqPush(channel?: 'official'): Promise<Result<PushPanel>>
   retryQqPush(id: string): Promise<Result<PushPanel>>

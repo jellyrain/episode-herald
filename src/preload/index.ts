@@ -9,6 +9,13 @@ const api: HongguoAPI = {
   pushPanel: () => ipcRenderer.invoke('hongguo:push-panel'),
   saveQqPush: config => ipcRenderer.invoke('hongguo:save-qq', config),
   saveOfficialQq: config => ipcRenderer.invoke('hongguo:save-official-qq', config),
+  async bindOfficialQq(config, onReady) {
+    const handler = (_event: Electron.IpcRendererEvent, code: string): void => onReady(code)
+    ipcRenderer.on('hongguo:official-binding-code', handler)
+    try { return await ipcRenderer.invoke('hongguo:bind-official-qq', config) }
+    finally { ipcRenderer.off('hongguo:official-binding-code', handler) }
+  },
+  cancelOfficialQqBinding: () => ipcRenderer.invoke('hongguo:cancel-official-binding'),
   checkQqConnection: channel => ipcRenderer.invoke('hongguo:check-qq', channel),
   testQqPush: channel => ipcRenderer.invoke('hongguo:test-qq', channel),
   retryQqPush: id => ipcRenderer.invoke('hongguo:retry-qq', id),

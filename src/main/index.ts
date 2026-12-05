@@ -18,9 +18,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import icon from '../../resources/icon.png?asset&asarUnpack'
 import windowsIcon from '../../build/icon.ico?asset&asarUnpack'
 import { productName } from '../../package.json'
+import { QQBot } from '@tencent-connect/qqbot-nodejs'
 import type { BrowseQuery, Result, Settings } from '../shared/types'
 import { Monitor } from './monitor'
 import { QqPush, type TokenStorage } from './qq-push'
+import { OfficialQqBinding } from './official-qq-binding'
 import { exportBackup, readBackup, restoreBackup } from './backup'
 import { Store } from './store'
 import { createAppUpdates } from './app-updates'
@@ -271,6 +273,14 @@ function registerIpc(service: Monitor, updates: ReturnType<typeof createAppUpdat
   handle('push-panel', () => push.panel())
   handle('save-qq', value => push.save(value))
   handle('save-official-qq', value => push.saveOfficial(value))
+  const binding = new OfficialQqBinding((appId, appSecret) => new QQBot({
+    appId, appSecret, intents: 1 << 25, reconnect: { maxAttempts: 1 }
+  }))
+  app.once('before-quit', () => binding.cancel())
+  handle('bind-official-qq', input => binding.find(record(input), store.officialConfig(), tokens.decrypt, code => {
+    mainWindow?.webContents.send('hongguo:official-binding-code', code)
+  }))
+  handle('cancel-official-binding', () => binding.cancel())
   handle('check-qq', channel => push.checkConnection(channel === 'official' ? channel : undefined))
   handle('test-qq', channel => push.test(channel === 'official' ? channel : undefined))
   handle('retry-qq', id => push.retry(text(id)))
