@@ -52,6 +52,12 @@ try {
     assert.ok(!result.exceptionDetails, result.exceptionDetails?.exception?.description)
     return result.result.value
   }
+  const renderDeadline = Date.now() + 15_000
+  while (!await evaluate("Boolean(document.querySelector('aside nav button') && document.querySelector('main > section:not([hidden]) header'))")) {
+    assert.equal(child.exitCode, null, 'Packaged app exited before rendering')
+    assert.ok(Date.now() < renderDeadline, 'Timed out waiting for sidebar and initial page')
+    await delay(100)
+  }
   const value = await evaluate(`(async () => {
     const state = await window.hongguo.appUpdateStatus();
     const snapshot = await window.hongguo.snapshot();
