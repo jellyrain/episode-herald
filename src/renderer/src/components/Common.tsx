@@ -10,13 +10,13 @@ export function Cover({ url, title, large = false }: { url?: string; title: stri
   const [fallbackFailed, setFallbackFailed] = useState('')
   const hasImage = source && failed !== source && fallbackFailed !== source
   return (
-    <div className={`${styles.cover} ${large ? styles.coverLarge : ''}`}>
+    <span className={`${styles.cover} ${large ? styles.coverLarge : ''}`}>
       {hasImage ? <img src={source} alt={title + '的封面'} loading="lazy" referrerPolicy="no-referrer"
         onError={() => source === original ? setFailed(source) : setFallbackFailed(source)} /> :
-        <div className={styles.coverFallback} title={url ? '封面加载失败' : '作品暂未提供封面'}>
+        <span className={styles.coverFallback} title={url ? '封面加载失败' : '作品暂未提供封面'}>
           <ImageOff size={20} strokeWidth={1.5} /><span>{url ? '加载失败' : '暂无封面'}</span>
-        </div>}
-    </div>
+        </span>}
+    </span>
   )
 }
 

@@ -182,8 +182,9 @@ export class Monitor {
     return this.snapshot()
   }
 
-  markRead(): Snapshot {
-    this.store.markRead()
+  markRead(watchId?: string): Snapshot {
+    if (watchId !== undefined) validateId(watchId)
+    this.store.markRead(watchId)
     this.onChanged()
     return this.snapshot()
   }

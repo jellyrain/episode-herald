@@ -6,7 +6,7 @@ import { Monitor, type MonitorProvider } from '../src/main/monitor'
 import { Store } from '../src/main/store'
 import { watchSummary } from '../src/shared/watch-summary'
 import { normalizeSeasonList, UserFacingError, type Inspection } from '../src/main/provider'
-import type { BrowsePage, FilterRow, SeasonCard, SeriesDetails } from '../src/shared/types'
+import type { BrowsePage, FilterRow, SeasonCard, SeriesDetails, WatchItem } from '../src/shared/types'
 
 const first = '7690163276214176792'
 const second = '7690163276214176793'
@@ -19,7 +19,7 @@ test('the watch card distinguishes a baseline, an unread change, a failed rechec
   const { monitor, provider } = fixture(context)
   const initialTime = new Date(2026, 10, 7, 8).getTime()
   context.mock.timers.enable({ apis: ['Date'], now: initialTime })
-  const summary = () => {
+  const summary = (): ReturnType<typeof watchSummary> => {
     const { watches, events } = monitor.snapshot()
     return watchSummary(watches[0], events)
   }
@@ -50,6 +50,30 @@ test('the watch card distinguishes a baseline, an unread change, a failed rechec
   assert.equal(summary().result, '已记录初始进度')
 })
 
+test('marking a watch read only affects updates from its current follow', async context => {
+  const { monitor, provider } = fixture(context)
+  const start = Date.UTC(2026, 11, 12)
+  context.mock.timers.enable({ apis: ['Date'], now: start })
+  provider.add(first, '第一部', [episode1])
+  provider.add(second, '另一部', [episode1])
+  await monitor.follow(first)
+  await monitor.follow(second)
+  context.mock.timers.setTime(start + 1000)
+  provider.episodes.set(first, [episode1, episode2])
+  provider.episodes.set(second, [episode1, episode2])
+  await monitor.checkNow()
+  monitor.removeWatch(first)
+  context.mock.timers.setTime(start + 2000)
+  await monitor.follow(first)
+  context.mock.timers.setTime(start + 3000)
+  provider.episodes.set(first, [episode1, episode2, episode3])
+  await monitor.checkNow()
+  assert.equal(monitor.markRead(third).events.filter(e => !e.read).length, 3)
+  const { events } = monitor.markRead(first)
+  assert.deepEqual(events.filter(e => e.read).map(e => e.createdAt), [new Date(start + 3000).toISOString()])
+  assert.equal(monitor.markRead().events.every(e => e.read), true)
+})
+
 /** Supplies only directory metadata; no SDK runtime or network transport is created. */
 class FakeProvider implements MonitorProvider {
   readonly entries = new Map<string, { title: string; count?: number; seasons: SeasonCard[]; seasonCount?: number }>()
@@ -72,7 +96,7 @@ class FakeProvider implements MonitorProvider {
   async filters(): Promise<FilterRow[]> { return [] }
   async details(id: string): Promise<SeriesDetails> { return this.inspect(id) }
 
-  async seasonDirectory(id: string) {
+  async seasonDirectory(id: string): ReturnType<MonitorProvider['seasonDirectory']> {
     this.directoryCalls.push(id)
     const failure = this.directoryFailures.get(id)
     if (failure) throw failure
@@ -512,7 +536,7 @@ test('a listed reservation is polled with the latest release and reports only ve
   provider.entries.get(second)!.seasons = directory
   provider.failures.set(third, limited)
   await monitor.follow(second)
-  const watch = () => monitor.snapshot().watches[0]
+  const watch = (): WatchItem => monitor.snapshot().watches[0]
   assert.equal(watch().baselineReady, true)
   assert.equal(watchSummary(watch(), []).result, '第 3 季可预约')
   assert.equal((await monitor.details(second)).seasons.find(s => s.id === third)?.episodeCount, undefined)
@@ -597,7 +621,7 @@ test('a v1.0.2 published flag without any episodes cannot hide a numbered reserv
   store.close()
 
   await monitor.checkNow()
-  const watch = () => monitor.snapshot().watches[0]
+  const watch = (): WatchItem => monitor.snapshot().watches[0]
   assert.equal(watch().lastError, undefined)
   assert.equal(watchSummary(watch(), []).result, '第 6 季可预约')
   assert.equal(watch().knownEpisodeCount, 1)
@@ -724,7 +748,7 @@ for (const replacedReservation of [false, true]) {
     entry.seasonCount = 5
     provider.episodeCalls.length = 0
     await monitor.checkNow()
-    const watch = () => monitor.snapshot().watches[0]
+    const watch = (): WatchItem => monitor.snapshot().watches[0]
     assert.equal(watch().lastError, undefined)
     assert.equal(watch().seasonCount, 5)
     assert.deepEqual(watch().reservationSeasons, [])
@@ -825,7 +849,7 @@ test('16 seasons: poll the latest release, all pending seasons and both directio
   const [older, current, reserved15, reserved16] = [rows[1], rows[13], rows[14], rows[15]]
   provider.entries.get(root)!.seasons = rows
   await monitor.follow(root)
-  const watch = () => monitor.snapshot().watches[0]
+  const watch = (): WatchItem => monitor.snapshot().watches[0]
   assert.deepEqual(watch().reservationSeasons?.map(s => s.index), [15, 16])
   async function check(expected: SeasonCard[], instance = monitor, singleWork = false): Promise<void> {
     provider.directoryCalls.length = provider.inspections.length = provider.episodeCalls.length = 0

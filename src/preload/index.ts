@@ -45,7 +45,7 @@ const api: HongguoAPI = {
   updateWatch: (id, changes) => ipcRenderer.invoke('hongguo:update-watch', id, changes),
   removeWatch: (id) => ipcRenderer.invoke('hongguo:remove-watch', id),
   checkNow: (id) => ipcRenderer.invoke('hongguo:check-now', id),
-  markRead: () => ipcRenderer.invoke('hongguo:mark-read'),
+  markRead: watchId => ipcRenderer.invoke('hongguo:mark-read', watchId),
   saveSettings: (settings) => ipcRenderer.invoke('hongguo:save-settings', settings),
   onChanged: (listener) => {
     const handler = (): void => listener()

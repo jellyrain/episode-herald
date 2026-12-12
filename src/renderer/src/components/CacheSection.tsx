@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Button } from '@radix-ui/themes'
-import { RefreshCw, Trash2 } from 'lucide-react'
+import { HardDrive, RefreshCw, Trash2 } from 'lucide-react'
 import type { CacheUsage } from '../../../shared/types'
 import { messageOf, unwrap } from '../lib'
 import styles from '../App.module.css'
@@ -38,13 +38,16 @@ export function CacheSection(): React.JSX.Element {
   }
   const total = usage ? usage.updates + usage.covers + usage.web : 0
   return <section>
-    <h2>缓存管理</h2>
+    <h2><HardDrive size={17} />缓存管理</h2>
     <div className={styles.cachePanel}>
       <div className={styles.cacheHeading}>
         <strong>{loading ? '正在统计…' : usage ? '可清理 ' + formatSize(total) : '暂时无法统计'}</strong>
         <Button size="1" variant="ghost" color="gray" aria-label="刷新缓存占用" title="刷新缓存占用" disabled={loading || clearing}
           onClick={() => { setLoading(true); setNotice(''); setRefresh(value => value + 1) }}><RefreshCw size={14} /></Button>
       </div>
+      {usage && total > 0 && <div className={styles.cacheMeter} aria-hidden="true">
+        <span style={{ flexGrow: usage.updates }} /><span style={{ flexGrow: usage.covers }} /><span style={{ flexGrow: usage.web }} />
+      </div>}
       {usage && <dl className={styles.cacheBreakdown}>
         <div><dt>更新缓存和旧版备份</dt><dd>{formatSize(usage.updates)}</dd></div>
         <div><dt>封面缓存</dt><dd>{formatSize(usage.covers)}</dd></div>

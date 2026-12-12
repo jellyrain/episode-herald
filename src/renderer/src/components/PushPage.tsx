@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, Switch, Tabs, TextField } from '@radix-ui/themes'
-import { Check, RefreshCw, Send } from 'lucide-react'
+import { Bot, Check, Monitor, RefreshCw, Send } from 'lucide-react'
 import type { DeliveryStatus, PushPanel, QqPushDraft } from '../../../shared/types'
 import { dateTime, messageOf, unwrap } from '../lib'
 import { Choices, PageHeader } from './PageControls'
@@ -53,8 +53,8 @@ export function PushPage({ desktop, busy, setDesktop }: {
     <PageHeader title="推送" />
     <Tabs.Root defaultValue="qq">
       <Tabs.List aria-label="推送渠道">
-        <Tabs.Trigger value="qq">QQ 机器人</Tabs.Trigger>
-        <Tabs.Trigger value="desktop">桌面通知</Tabs.Trigger>
+        <Tabs.Trigger value="qq"><Bot size={17} />QQ 机器人</Tabs.Trigger>
+        <Tabs.Trigger value="desktop"><Monitor size={16} />桌面通知</Tabs.Trigger>
       </Tabs.List>
       <Tabs.Content value="qq" className={styles.content}>
         {error && <ErrorBanner>{error}</ErrorBanner>}
@@ -64,7 +64,7 @@ export function PushPage({ desktop, busy, setDesktop }: {
             onChange={value => { setChannel(value); setFeedback(''); setError('') }} /></div>
           <div hidden={channel !== 'onebot'}><section className={styles.panel}>
             <div className={styles.channelHeader}>
-              <div><h2 id="qq-enabled">QQ 机器人推送</h2><p>发现新季或新集时，通过 OneBot 机器人发送消息。</p></div>
+              <Bot size={21} /><div><h2 id="qq-enabled">QQ 机器人推送</h2><p>发现新季或新集时，通过 OneBot 机器人发送消息。</p></div>
               <Switch aria-labelledby="qq-enabled" disabled={working} checked={draft.enabled} onCheckedChange={value => edit('enabled', value)} />
             </div>
             <div className={styles.fields}>
@@ -121,7 +121,7 @@ export function PushPage({ desktop, busy, setDesktop }: {
       </Tabs.Content>
       <Tabs.Content value="desktop" className={styles.content}>
         <section className={styles.panel}><div className={styles.channelHeader}>
-          <div><h2 id="push-desktop">Windows 桌面通知</h2><p>发现新季或新集时在此电脑提醒，受 Windows 勿扰设置影响。</p></div>
+          <Monitor size={21} /><div><h2 id="push-desktop">Windows 桌面通知</h2><p>发现新季或新集时在此电脑提醒，受 Windows 勿扰设置影响。</p></div>
           <Switch checked={desktop} disabled={busy} aria-labelledby="push-desktop" onCheckedChange={setDesktop} />
         </div></section>
       </Tabs.Content>

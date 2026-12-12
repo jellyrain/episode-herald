@@ -224,7 +224,7 @@ export interface HongguoAPI {
   updateWatch(id: string, changes: { paused?: boolean; watchSeasons?: boolean }): Promise<Result<Snapshot>>
   removeWatch(id: string): Promise<Result<Snapshot>>
   checkNow(id?: string): Promise<Result<Snapshot>>
-  markRead(): Promise<Result<Snapshot>>
+  markRead(watchId?: string): Promise<Result<Snapshot>>
   saveSettings(settings: Settings): Promise<Result<Snapshot>>
   saveTask(task: TaskDraft, id?: string): Promise<Result<Snapshot>>
   removeTask(id: string): Promise<Result<Snapshot>>

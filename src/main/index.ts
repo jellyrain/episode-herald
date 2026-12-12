@@ -84,7 +84,7 @@ function createWindow(): void {
     show: false,
     frame: false,
     autoHideMenuBar: true,
-    backgroundColor: monitor?.snapshot().settings.theme === 'light' ? '#f4f1ea' : '#111619',
+    backgroundColor: monitor?.snapshot().settings.theme === 'light' ? '#f7f7f5' : '#101215',
     icon: shellIcon,
     webPreferences: {
       preload: join(bundlePath, '../preload/index.js'),
@@ -312,7 +312,7 @@ function registerIpc(service: Monitor, updates: ReturnType<typeof createAppUpdat
   })
   handle('remove-watch', (id) => service.removeWatch(seriesId(id)))
   handle('check-now', (id) => service.checkNow(id === undefined ? undefined : seriesId(id)))
-  handle('mark-read', () => service.markRead())
+  handle('mark-read', id => service.markRead(id === undefined ? undefined : seriesId(id)))
   handle('save-settings', (value) => service.saveSettings(settings(value)))
   ipcMain.on('hongguo:window-action', (event, action: unknown) => {
     if (!isTrusted(event) || !mainWindow) return

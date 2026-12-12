@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Button, Switch } from '@radix-ui/themes'
-import { Save } from 'lucide-react'
+import { ArrowUpRight, CalendarClock, FolderOpen, Monitor, Palette, RefreshCw, Save } from 'lucide-react'
 import { Choices, PageHeader } from './PageControls'
 import { CacheSection } from './CacheSection'
 import { BackupSection } from './BackupSection'
@@ -51,7 +51,7 @@ function SoftwareUpdate(): React.JSX.Element {
     } catch { setError('无法连接更新服务。') }
   }
   return <section>
-    <h2>软件更新</h2>
+    <h2><RefreshCw size={17} />软件更新</h2>
     <SettingRow id="software-update" label={`当前版本 v${status.currentVersion}`} hint={error || descriptions[status.phase]}>
       {status.phase !== 'development' && <Button variant="soft" disabled={['checking', 'downloading', 'installing'].includes(status.phase)} onClick={() => void act()}>
         {status.phase === 'ready' ? '重启并安装' : '检查软件更新'}
@@ -60,7 +60,7 @@ function SoftwareUpdate(): React.JSX.Element {
   </section>
 }
 
-export function SettingsPage({ visible, settings, dataPath, busy, onSave, onRestored }: { visible: boolean; settings: Settings; dataPath: string; busy: boolean; onSave(settings: Settings): Promise<boolean>; onRestored(): void }): React.JSX.Element {
+export function SettingsPage({ visible, settings, dataPath, busy, onSave, onRestored, onSchedule }: { onSchedule(): void; visible: boolean; settings: Settings; dataPath: string; busy: boolean; onSave(settings: Settings): Promise<boolean>; onRestored(): void }): React.JSX.Element {
   // A patch preserves unfinished edits when navigating away and follows external theme changes.
   const [patch, setPatch] = useState<Partial<Settings>>({})
   const draft = { ...settings, ...patch }
@@ -76,11 +76,13 @@ export function SettingsPage({ visible, settings, dataPath, busy, onSave, onRest
     <div className={styles.settingsSheet}>
       <SoftwareUpdate />
       <section>
-        <h2>检查计划</h2>
-        <p>在侧栏的「调度任务」中设置自动检查的时间、频率和检查方式。</p>
+        <h2><CalendarClock size={17} />检查计划</h2>
+        <SettingRow id="check-plan" label="自动检查" hint="在调度任务中设置检查时间、频率和检查方式。">
+          <Button variant="surface" onClick={onSchedule}>调度任务<ArrowUpRight size={15} /></Button>
+        </SettingRow>
       </section>
       <section>
-        <h2>窗口</h2>
+        <h2><Monitor size={17} />窗口</h2>
         <div>
           <SettingRow id="tray-label" label="关闭到系统托盘" hint="收起窗口后继续检查，可从托盘菜单退出应用。">
             <Switch checked={draft.closeToTray} onCheckedChange={value => update('closeToTray', value)}
@@ -89,7 +91,7 @@ export function SettingsPage({ visible, settings, dataPath, busy, onSave, onRest
         </div>
       </section>
       <section>
-        <h2>外观</h2>
+        <h2><Palette size={17} />外观</h2>
         <SettingRow id="theme-label" label="界面主题">
           <Choices label="界面主题" value={draft.theme} disabled={busy}
             options={[{ value: 'dark', label: '墨金' }, { value: 'light', label: '月白' }]}
@@ -97,7 +99,7 @@ export function SettingsPage({ visible, settings, dataPath, busy, onSave, onRest
         </SettingRow>
       </section>
       <section>
-        <h2>本地数据</h2>
+        <h2><FolderOpen size={17} />本地数据</h2>
         <div className={styles.dataLocation}>
           <strong>存储位置</strong>
           <code>{dataPath}</code>

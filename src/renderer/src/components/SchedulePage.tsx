@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Button, Switch, TextField } from '@radix-ui/themes'
-import { CalendarClock, Plus } from 'lucide-react'
+import { CalendarClock, CalendarDays, Clock3, Pencil, Plus, Timer, Trash2 } from 'lucide-react'
 import type { Snapshot, TaskDraft, TaskFrequency } from '../../../shared/types'
 import { Choices, PageHeader } from './PageControls'
 import { EmptyState } from './Common'
@@ -40,7 +40,7 @@ export function SchedulePage({ tasks, busy, saveTask, removeTask }: ScheduleProp
       event.preventDefault()
       if (await saveTask(draft, editor.id)) setEditor(undefined)
     }}>
-      <h2 className={styles.formTitle} id="task-editor-title">{editor.id ? '编辑任务' : '新建任务'}</h2>
+      <h2 className={styles.formTitle} id="task-editor-title"><CalendarClock size={19} />{editor.id ? '编辑任务' : '新建任务'}</h2>
       <div className={styles.fields}>
         <div className={styles.row}>
           <label htmlFor="task-name">任务名称</label>
@@ -79,13 +79,18 @@ export function SchedulePage({ tasks, busy, saveTask, removeTask }: ScheduleProp
       <table className={styles.tasks} aria-label="调度任务列表">
         <thead><tr><th scope="col">任务名称</th><th scope="col">执行计划</th><th scope="col">下次执行</th><th scope="col">操作</th></tr></thead>
         <tbody>{tasks.map(task => <tr key={task.id}>
-          <td><strong>{task.name}</strong><small>{modeNames[task.mode]}</small></td>
+          <td><div className={styles.identity} data-enabled={task.enabled}>
+            <span>{task.frequency.kind === 'interval' ? <Timer size={19} /> : task.frequency.kind === 'weekly'
+              ? <CalendarDays size={19} /> : <Clock3 size={19} />}</span>
+            <div><strong>{task.name}</strong><small>{modeNames[task.mode]}</small></div>
+          </div></td>
           <td>{cadence(task)}</td>
-          <td>{task.enabled && task.nextAt ? <time dateTime={new Date(task.nextAt).toISOString()}>{dateTime(new Date(task.nextAt).toISOString())}</time> : '已暂停'}</td>
+          <td>{task.enabled && task.nextAt ? <time dateTime={new Date(task.nextAt).toISOString()}>{dateTime(new Date(task.nextAt).toISOString())}</time>
+            : <span className={styles.idle}>{task.enabled ? '等待调度' : '已暂停'}</span>}</td>
           <td><div className={styles.taskActions}>
             <Switch aria-label={'启用' + task.name} checked={task.enabled} disabled={busy} onCheckedChange={enabled => void saveTask({ ...task, enabled }, task.id)} />
-            <Button size="1" variant="surface" disabled={busy} onClick={() => setEditor({ id: task.id, draft: task })}>编辑</Button>
-            <Button size="1" variant="soft" color="gray" disabled={busy} onClick={() => void removeTask(task.id)}>删除</Button>
+            <Button size="1" variant="surface" disabled={busy} onClick={() => setEditor({ id: task.id, draft: task })}><Pencil size={13} />编辑</Button>
+            <Button size="1" variant="soft" color="gray" disabled={busy} onClick={() => void removeTask(task.id)}><Trash2 size={13} />删除</Button>
           </div></td>
         </tr>)}</tbody>
       </table>

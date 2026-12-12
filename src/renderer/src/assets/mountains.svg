@@ -1,0 +1,31 @@
+<svg color="#eac28c" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 226" fill="none">
+<defs>
+  <linearGradient id="fog" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".28"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient>
+  <radialGradient id="halo"><stop stop-color="currentColor" stop-opacity=".13"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></radialGradient>
+  <linearGradient id="sun" x2=".2" y2=".94"><stop stop-color="currentColor" stop-opacity=".62"/><stop offset="1" stop-color="currentColor" stop-opacity=".08"/></linearGradient>
+  <g id="fir" fill="#15171a" stroke="currentColor" stroke-width=".55" stroke-linejoin="bevel">
+    <path d="M0 0v-30m-6 24 6-6 6 6-2-5 4 1-5-6 3 1-5-6 3 1-4-10-4 11 3-1-5 6 3-1-5 6 4-1z"/>
+  </g>
+  <path id="bird" stroke="currentColor" stroke-linecap="round" d="M-7-3q4 0 7 3 2-4 6-5"/>
+</defs>
+<circle cx="147" cy="87" r="93" fill="url(#halo)"/>
+<circle cx="147" cy="87" r="33" fill="url(#sun)"/>
+<path d="M178 82h-34l11-1h48m-36 5h21M98 97h43M74 99h51m-94 3h45m60 1h49" stroke="currentColor" opacity=".38" stroke-width=".7"/>
+<g opacity=".75"><use href="#bird" transform="translate(89 64) rotate(6) scale(.72)"/><use href="#bird" transform="translate(111 51) rotate(-9) scale(.84)"/><use href="#bird" transform="translate(80 50) rotate(-5) scale(.52)"/><use href="#bird" transform="translate(122 65) rotate(16) scale(.42)"/></g>
+<g stroke="currentColor" stroke-width=".65">
+  <path d="M-2 87 9 92 14 99 21 96 34 107 40 107 43 113 54 120 68 111 76 115 90 111 99 116 102 114 126 125 135 121 149 116 155 109 160 112 180 96 189 98 199 89 204 91 222 81V155H-2" fill="url(#fog)" stroke-opacity=".32"/>
+  <path d="M-2 126 14 117 28 121 35 127 51 132 59 135 75 128 85 137 92 133 115 145 134 146 156 132 163 134 185 123 191 114 198 111 203 104 209 105 216 99 226 102V189H-2" fill="url(#fog)" stroke-opacity=".42"/>
+  <path d="M220 121 204 129 194 139 188 138 177 142 158 153 147 153 125 160 109 166 92 170 84 181H225" fill="url(#fog)" stroke-opacity=".44"/>
+</g>
+<g fill="#15171a" stroke="currentColor" stroke-width=".8" stroke-linecap="round" stroke-linejoin="round" opacity=".88" transform="translate(56 92) scale(.88)">
+  <path d="M0-14V3M-1-9H1M-1-6H1M-3-3H3M-8 6L-11 64H11L8 6Z"/>
+  <path d="M-14 7Q-9 9 0-2 9 9 14 7L8 10H-8ZM-16 19Q-11 22-7 14H7Q11 22 16 19L10 23H-10ZM-18 33Q-11 36-8 27H8Q11 36 18 33L10 37H-10ZM-21 48Q-11 51-9 42H9Q11 51 21 48L11 52H-11Z"/>
+  <path d="M-4 10v4m8-4v4m-9 9v4m10-4v4M-5 37v5m10-5v5M-5 52v10M5 52v10M-14 62h28m-31 3h34"/>
+  <path stroke-width="2" d="M0 11v2m0 11v2m0 12v3m0 14v6"/>
+</g>
+<g opacity=".8"><use href="#fir" transform="translate(29 151) scale(.76)"/><use href="#fir" transform="translate(20 149) scale(1.26)"/><use href="#fir" transform="translate(10 145) scale(.87)"/><use href="#fir" transform="translate(4 145) scale(1.51)"/><use href="#fir" transform="translate(82 154) scale(.73)"/><use href="#fir" transform="translate(89 156) scale(.51)"/><use href="#fir" transform="translate(211 162) scale(.9)"/></g>
+<path d="M-2 131 10 137 15 137 26 144 36 146 48 145 63 144 78 149 83 154 98 157 109 164 130 169 154 183 184 203H0" fill="#15171a"/>
+<path d="M-2 131 10 137 15 137 26 144 36 146 48 145 63 144 78 149 83 154 98 157 109 164 130 169 154 183 184 203H0" fill="url(#fog)" stroke="currentColor" stroke-opacity=".74" stroke-width=".75"/>
+<path d="M0 153Q44 152 52 160T81 173L102 189M0 161Q36 162 48 168T83 189M170 164 187 156 192 157 205 151 223 147" stroke="currentColor" stroke-opacity=".28" stroke-width=".6"/>
+<path d="M0 173 12 171 27 179 33 177 54 186 90 195 131 186 151 180 158 181 180 171 192 171 222 153V228H0" fill="url(#fog)" stroke="currentColor" stroke-opacity=".4" stroke-width=".75"/>
+</svg>

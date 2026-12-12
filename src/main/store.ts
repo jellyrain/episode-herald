@@ -225,10 +225,13 @@ export class Store {
     this.db.prepare("UPDATE qq_deliveries SET status='unknown',detail='上次发送时应用退出，请查看 QQ 聊天记录。' WHERE status='sending'").run()
   }
 
-  markRead(): void {
+  markRead(watchId?: string): void {
     this.transaction(() => {
+      const current = watchId === undefined ? undefined : this.watch(watchId)?.item
+      if (watchId !== undefined && !current) return
       const update = this.db.prepare('UPDATE events SET payload = ? WHERE id = ?')
       for (const event of this.events()) {
+        if (current && (event.watchId !== current.id || event.createdAt < current.addedAt)) continue
         if (!event.read) update.run(JSON.stringify({ ...event, read: true }), event.id)
       }
     })

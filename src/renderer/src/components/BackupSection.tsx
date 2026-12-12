@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Button, Dialog, Spinner, TextField } from '@radix-ui/themes'
-import { Download, Upload } from 'lucide-react'
-import { messageOf, unwrap } from '../lib'
+import { Download, ShieldCheck, Upload } from 'lucide-react'
+import { messageOf, unwrap, watchView } from '../lib'
 import { ErrorBanner } from './Common'
 import styles from '../App.module.css'
 
@@ -23,7 +23,7 @@ export function BackupSection({ busy, onRestored }: { busy: boolean; onRestored(
     setError('')
     try {
       if (exporting) {
-        const file = unwrap(await window.hongguo.exportBackup(password, localStorage.getItem('watch-view') === 'grid' ? 'grid' : 'list'))
+        const file = unwrap(await window.hongguo.exportBackup(password, watchView()))
         if (!file) return
         setNotice('备份已保存到 ' + file)
       } else {
@@ -38,7 +38,7 @@ export function BackupSection({ busy, onRestored }: { busy: boolean; onRestored(
     finally { setWorking(false) }
   }
   return <section>
-    <h2>数据备份</h2>
+    <h2><ShieldCheck size={17} />数据备份</h2>
     <div className={styles.cachePanel}>
       <p>备份追更进度、更新记录、已缓存封面，以及软件和推送设置（含 QQ Token）。</p>
       <div className={styles.backupButtons}>

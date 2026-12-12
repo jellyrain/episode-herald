@@ -3,9 +3,9 @@ html, body, #root { width: 100%; height: 100%; margin: 0; }
 body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
 button, input, select { font: inherit; }
 button { cursor: pointer; }
-:where(button:not([class*='rt-'])) { background: none; border: 0; padding: 0; }
+:where(button:not([class*='rt-'])) { background: none; border: 0; padding: 0; color: inherit; }
 button:disabled { cursor: default; }
-button:focus-visible { outline: 2px solid var(--accent-8, #d7ba80); outline-offset: 3px; }
+button:focus-visible { outline: 2px solid var(--accent, #d7ba80); outline-offset: 3px; }
 [hidden] { display: none !important; }
 ::selection { background: #b59b6650; }
 ::-webkit-scrollbar { width: 7px; height: 7px; }
@@ -13,3 +13,97 @@ button:focus-visible { outline: 2px solid var(--accent-8, #d7ba80); outline-offs
 ::-webkit-scrollbar-thumb:hover { background: #7b858577; }
 ::-webkit-scrollbar-corner { background: transparent; }
 .radix-themes { --cursor-button: pointer; --cursor-checkbox: pointer; --cursor-switch: pointer; }
+
+/* Theme tokens also apply to Radix portals outside the application shell. */
+.radix-themes {
+  --page: #101215;
+  --sidebar: #15171a;
+  --panel: #1c1f23;
+  --raised: #26292e;
+  --popup: #22252a;
+  --line: #2c3035;
+  --stroke: #ffffff0e;
+  --edge: #ffffff1b;
+  --text: #f4f4f3;
+  --body: #c6c9cc;
+  --muted: #a6aab3;
+  --dim: #949ba6;
+  --accent: #f3c787;
+  --accent-soft: #edb86619;
+  --success: #83cdb2;
+  --warning: #f1ab86;
+  --solid: linear-gradient(115deg, #ffdb9b, #efbd7c);
+  --on-solid: #332612;
+  --shadow: 0 2px 6px #0000000c;
+  --curve: 13px;
+  --default-font-family: 'Segoe UI Variable', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
+  --heading-font-family: var(--default-font-family);
+  --heading-letter-spacing: .015em;
+  --cursor-menu-item: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.radix-themes.light {
+  --page: #f7f7f5;
+  --sidebar: #f0eee9;
+  --panel: #fff;
+  --raised: #f3f2ef;
+  --popup: #fff;
+  --line: #e4e3df;
+  --stroke: #1b1e2115;
+  --edge: #1b1e2126;
+  --text: #232528;
+  --body: #43474b;
+  --muted: #62666d;
+  --dim: #686c74;
+  --accent: #955d20;
+  --accent-soft: #c088361f;
+  --success: #1e795d;
+  --warning: #a04a25;
+  --solid: linear-gradient(105deg, #a46e2b, #8c5720);
+  --on-solid: #fff;
+}
+.radix-themes .rt-Button { font-weight: 550; border-radius: 8px; }
+.radix-themes .rt-Button.rt-r-size-2:not(.rt-variant-ghost) { min-height: 35px; padding-inline: 15px; }
+.radix-themes .rt-Button.rt-r-size-1:not(.rt-variant-ghost) { min-height: 28px; }
+.radix-themes .rt-Button.rt-variant-solid:not(:disabled):not([data-accent-color='red']) {
+  background: var(--solid);
+  color: var(--on-solid);
+  box-shadow: var(--shadow), inset 0 1px #fff2;
+}
+.radix-themes .rt-Button.rt-variant-solid:not(:disabled):hover { filter: brightness(1.06); }
+.radix-themes .rt-Button.rt-variant-surface:not(:disabled) {
+  color: var(--body);
+  background: var(--stroke);
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+.radix-themes .rt-Button.rt-variant-surface:not(:disabled):hover { background: var(--edge); }
+.radix-themes .rt-Button.rt-variant-soft:not(:disabled):not([data-accent-color]) {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.radix-themes .rt-TextFieldRoot {
+  background: var(--page);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--edge);
+  min-height: 36px;
+  border-radius: 9px;
+}
+.radix-themes .rt-TextFieldRoot:focus-within { outline: 1px solid var(--accent); outline-offset: -1px; }
+.radix-themes .rt-TextFieldInput::placeholder { color: var(--dim); }
+.radix-themes .rt-SwitchRoot { --accent-track: var(--accent); --switch-thumb-inset: 2px; }
+.radix-themes .rt-TabsTriggerInner { gap: 7px; }
+.radix-themes .rt-TabsTrigger[data-state="active"] { color: var(--accent); }
+.radix-themes .rt-BaseDialogContent, .radix-themes .rt-DropdownMenuContent {
+  color: var(--text);
+  background: var(--popup);
+  box-shadow: 0 18px 60px #0003, 0 0 0 1px var(--edge);
+}
+.radix-themes .rt-BaseDialogContent { border-radius: 17px; }
+.radix-themes .rt-BaseDialogOverlay { backdrop-filter: blur(4px); }
+@media (prefers-reduced-motion: reduce) {
+  .radix-themes *, .radix-themes *::before, .radix-themes *::after {
+    transition-duration: 0s !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

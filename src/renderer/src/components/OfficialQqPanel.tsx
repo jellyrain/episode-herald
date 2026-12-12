@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, Switch, TextField } from '@radix-ui/themes'
-import { Check, Send } from 'lucide-react'
+import { Bot, Check, Send } from 'lucide-react'
 import type { OfficialQqDraft, PushPanel } from '../../../shared/types'
 import { unwrap } from '../lib'
 import { Choices } from './PageControls'
@@ -44,7 +44,7 @@ export function OfficialQqPanel({ config, working, act }: {
   }
   return <section className={styles.panel}>
     <div className={styles.channelHeader}>
-      <div><h2 id="official-enabled">QQ 官方机器人</h2><p>使用 QQ 开放平台的机器人，向指定好友或群发送追更提醒。</p></div>
+      <Bot size={21} /><div><h2 id="official-enabled">QQ 官方机器人</h2><p>使用 QQ 开放平台的机器人，向指定好友或群发送追更提醒。</p></div>
       <Switch aria-labelledby="official-enabled" disabled={working} checked={draft.enabled} onCheckedChange={enabled => edit({ enabled })} />
     </div>
     <div className={styles.fields}>

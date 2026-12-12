@@ -1,4 +1,8 @@
-import type { Result } from '../../shared/types'
+import type { Result, WatchView } from '../../shared/types'
+
+export function watchView(): WatchView {
+  return localStorage.getItem('watch-view') === 'list' ? 'list' : 'grid'
+}
 
 export function unwrap<T>(result: Result<T>): T {
   if (!result.ok) throw new Error(result.error)

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Checkbox, Spinner, TextField } from '@radix-ui/themes'
+import { Button, Checkbox, Spinner } from '@radix-ui/themes'
 import { Check, Plus, RefreshCw, Search } from 'lucide-react'
 import type { BrowsePage, BrowseQuery, FilterRow, WatchItem } from '../../../shared/types'
-import { Choices, PageHeader, Tags, type Choice } from './PageControls'
+import { Choices, PageHeader, PageToolbar, SearchField, Tags, type Choice } from './PageControls'
 import { messageOf, unwrap } from '../lib'
 import { Cover, EmptyState, ErrorBanner } from './Common'
 import styles from '../App.module.css'
@@ -151,22 +151,22 @@ export function Discover({ watches, busy, onOpen, onFollow }: { watches: WatchIt
     <PageHeader title="发现作品">
       <form className={styles.searchForm} onSubmit={event => {
         event.preventDefault()
-        if (search.trim() && !adding) setQuery({ mode: 'search', query: search.trim() })
+        if (search.trim() && !adding) {
+          event.currentTarget.closest('main')?.scrollTo(0, 0)
+          setQuery({ mode: 'search', query: search.trim() })
+        }
       }}>
-        <TextField.Root placeholder="搜索作品名称" value={search}
-          onChange={event => setSearch(event.target.value)} aria-label="搜索红果作品">
-          <TextField.Slot><Search size={16} /></TextField.Slot>
-        </TextField.Root>
-        <Button type="submit" variant="surface" disabled={!search.trim() || adding}>搜索</Button>
+        <SearchField label="搜索红果作品" placeholder="搜索作品名称" value={search} onChange={setSearch} />
+        <Button type="submit" disabled={!search.trim() || adding}>搜索</Button>
       </form>
     </PageHeader>
-    <div className={styles.toolbar}>
+    <PageToolbar>
       <Choices label="发现方式" value={query.mode} disabled={adding}
         options={query.mode === 'search' ? [...modes, { value: 'search', label: '搜索结果' }] : modes}
         onChange={mode => setQuery(mode === 'search' ? { mode, query: search.trim() } : { mode })} />
       <Button size="1" variant="ghost" color="gray" disabled={loading || adding}
         onClick={() => setQuery(query)}><RefreshCw size={14} />刷新</Button>
-    </div>
+    </PageToolbar>
 
     {query.mode === 'rank' && Boolean(ranking.contents?.length) && <section className={styles.filterPanel} aria-label="排行榜条件">
       <Facet label="榜单内容" value={content} disabled={adding}
@@ -204,9 +204,10 @@ export function Discover({ watches, busy, onOpen, onFollow }: { watches: WatchIt
         </Button>}
       </div>
       <div className={styles.discoverGrid}>
-        {result.items.map(item => <article key={item.id} className={styles.discoverCard} data-selected={selected.has(item.id)}>
+        {result.items.map((item, index) => <article key={item.id} className={styles.discoverCard} data-selected={selected.has(item.id)}>
           <button className={styles.coverButton} onClick={() => onOpen(item.id)} aria-label={'查看' + item.title}>
             <Cover url={item.coverUrl ?? followed.get(item.id)} title={item.title} />
+            {query.mode === 'rank' && <span className={styles.rank} data-top={index < 3}>{index + 1}</span>}
           </button>
           <div className={styles.discoverInfo}>
             <button className={styles.cardTitle} title={item.title} onClick={() => onOpen(item.id)}>{item.title}</button>
