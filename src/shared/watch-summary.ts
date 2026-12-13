@@ -4,7 +4,7 @@ export interface WatchSummary {
   result: string
   highlight?: UpdateEvent
   unread: number
-  lastUpdateAt?: string
+  latest?: UpdateEvent
   reservation?: string
 }
 
@@ -24,5 +24,5 @@ export function watchSummary(watch: WatchItem, history: UpdateEvent[]): WatchSum
   else if (reservation) result = reservation
   else if (!watch.baselineReady) result = '等待完整进度'
   else if (watch.lastCheckWasBaseline) result = '已记录初始进度'
-  return { result, highlight, unread: unread.length, lastUpdateAt: events[0]?.createdAt, reservation }
+  return { result, highlight, unread: unread.length, latest: events[0], reservation }
 }

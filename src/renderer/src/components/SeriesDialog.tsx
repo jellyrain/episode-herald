@@ -52,7 +52,7 @@ export function SeriesDialog({ id, knownSeasons, watches, events, onRead, busy, 
   }, [details, knownSeasons])
   const watch = watches.find(item => item.id === id)
   const summary = watch && watchSummary(watch, events)
-  const update = summary?.highlight
+  const update = summary?.highlight ?? summary?.latest
   const seriesWatch = watches.find(item => item.watchSeasons && seasons.some(season => season.id === item.id))
   const series = details?.series ?? watch?.series
   const title = series?.title ?? seasons.find(season => season.id === id)?.title
