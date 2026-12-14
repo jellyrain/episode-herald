@@ -19,6 +19,18 @@ export async function checkPageWidths() {
       }
     }
     if (main.scrollWidth > main.clientWidth + 1) throw Error(label + ': horizontal overflow')
+    if (getComputedStyle(header).position === 'sticky') {
+      // Force scrolling even on a fresh install with no watches or updates.
+      const spacer = document.createElement('div')
+      spacer.style.height = '200vh'
+      page.append(spacer)
+      main.scrollTop = main.scrollHeight
+      const top = main.getBoundingClientRect().top + main.clientTop
+      const hit = document.elementFromPoint((left + right) / 2, top + 1)
+      main.scrollTop = 0
+      spacer.remove()
+      if (!header.contains(hit)) throw Error(label + ': content exposed above sticky header')
+    }
     return page
   }
 

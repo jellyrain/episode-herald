@@ -104,8 +104,8 @@ i[data-active="true"] { background: var(--success); box-shadow: 0 0 0 4px color-
 .checkButton:disabled { opacity: .6; }
 .preferences { display: flex; align-items: center; gap: 6px; border-top: 1px solid var(--line); padding: 14px 7px 15px 0; margin-top: 21px; }
 .preferences .navItem { flex: 1; min-height: 37px; padding: 0 10px; gap: 11px; }
-.mainShell { display: flex; min-height: 0; min-width: 0; }
-.main { flex: 1; min-width: 0; padding: 9px var(--gutter) 28px; overflow: auto; scroll-padding-block-start: 128px; }
+.mainShell { display: flex; min-height: 0; min-width: 0; padding-top: 9px; }
+.main { flex: 1; min-width: 0; padding: 0 var(--gutter) 28px; overflow: auto; scroll-padding-block-start: 128px; }
 .main > section { inline-size: 100%; min-inline-size: 0; }
 .pageHeading { display: flex; align-items: center; gap: 13px; min-height: 42px; margin-bottom: 22px; }
 .pageHeading > div:first-child { flex: 1; min-width: 0; }
@@ -442,6 +442,6 @@ i[data-active="true"] { background: var(--success); box-shadow: 0 0 0 4px color-
   .toolbar { margin-bottom: 15px; }
   .toolbar .choices button { height: 47px; }
   .pageHeading { margin-bottom: 15px; }
-  .main { padding-top: 4px; }
+  .mainShell { padding-top: 4px; }
   .landscape { opacity: .48; }
 }
