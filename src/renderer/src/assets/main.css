@@ -16,26 +16,26 @@ button:focus-visible { outline: 2px solid var(--accent, #d7ba80); outline-offset
 
 /* Theme tokens also apply to Radix portals outside the application shell. */
 .radix-themes {
-  --page: #101215;
-  --sidebar: #15171a;
-  --panel: #1c1f23;
-  --raised: #26292e;
-  --popup: #22252a;
-  --line: #2c3035;
-  --stroke: #ffffff0e;
+  --page: #101216;
+  --sidebar: #17191f;
+  --panel: #1b1f26;
+  --raised: #262b34;
+  --popup: #1e2229;
+  --line: #2d323b;
+  --stroke: #ffffff10;
   --edge: #ffffff1b;
   --text: #f4f4f3;
   --body: #c6c9cc;
   --muted: #a6aab3;
   --dim: #949ba6;
-  --accent: #f3c787;
-  --accent-soft: #edb86619;
+  --accent: #f6cc8c;
+  --accent-soft: #f1bb701c;
   --success: #83cdb2;
   --warning: #f1ab86;
-  --solid: linear-gradient(115deg, #ffdb9b, #efbd7c);
+  --solid: linear-gradient(115deg, #ffe0ab, #f1bd77);
   --on-solid: #332612;
-  --shadow: 0 2px 6px #0000000c;
-  --curve: 13px;
+  --shadow: 0 3px 10px #0206121a;
+  --curve: 15px;
   --default-font-family: 'Segoe UI Variable', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
   --heading-font-family: var(--default-font-family);
   --heading-letter-spacing: .015em;
@@ -43,8 +43,9 @@ button:focus-visible { outline: 2px solid var(--accent, #d7ba80); outline-offset
   font-variant-numeric: tabular-nums;
 }
 .radix-themes.light {
-  --page: #f7f7f5;
-  --sidebar: #f0eee9;
+  --page: #f7f7f6;
+  --sidebar: #f2f0eb;
+  --shadow: 0 3px 10px #50331209;
   --panel: #fff;
   --raised: #f3f2ef;
   --popup: #fff;

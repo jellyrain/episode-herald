@@ -105,7 +105,8 @@ export class CoverCache {
       const cached = await readFile(file)
       if (imageType(cached)) return cached
     } catch { /* An unreadable cache entry can be fetched again. */ }
-    if (this.active >= 3) await new Promise<void>(resolve => this.waiting.push(resolve))
+    // Fetch a row of posters together. HEIC decoding has a separate, smaller pool.
+    if (this.active >= 6) await new Promise<void>(resolve => this.waiting.push(resolve))
     else this.active++
     const temp = join(this.directory, randomUUID() + '.tmp')
     try {
@@ -126,7 +127,7 @@ export class CoverCache {
       const next = this.waiting.shift()
       if (next) next()
       else this.active--
-      await unlink(temp).catch(() => undefined)
+      void unlink(temp).catch(() => undefined)
     }
   }
 

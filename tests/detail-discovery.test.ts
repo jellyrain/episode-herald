@@ -3,6 +3,7 @@ import test from 'node:test'
 import type { Client, Series } from 'openhongguo'
 import type { OriginalNovel } from '../src/shared/types'
 import { Provider } from '../src/main/provider'
+import { DisplayCache } from '../src/main/display-cache'
 
 const root: Series = {
   id: '10001', title: '作品甲', season_index: 1, episode_count: 112, heat: 43680000,
@@ -29,6 +30,107 @@ const panel = [{ key: 'category_dim_theme', name: '题材', options: [
   { name: '都市爱情', value: 'city' }, { name: '爱情', value: 'love' }, { name: '重生', value: 'rebirth' }
 ] }]
 
+test('search, covers and opening two seasons share a directory and coalesce concurrent lookups', async () => {
+  const calls: string[] = []
+  const seasons = album.seasons.map(row => ({ ...row, cover_url: '//p3.byteimg.com/' + row.series_id }))
+  const api = provider({
+    search: async () => { calls.push('search'); return { items: seasons.map(row => ({ id: row.series_id, title: row.title })), has_more: false } },
+    getSeriesBatch: async () => { calls.push('batch'); return [] },
+    seasons: async () => { calls.push('directory'); return { ...album, seasons } },
+    getSeries: async id => { calls.push(id); return { ...root, id } }
+  })
+  const query = { mode: 'search' as const, query: '作品甲' }
+  const page = await api.browse(query)
+  const ids = page.items.map(item => item.id)
+  const [covers, first, second] = await Promise.all([api.searchCovers(ids), api.details(root.id), api.details(root.id)])
+  assert.equal(Object.keys(covers).length, 3)
+  assert.deepEqual(first, second)
+  assert.equal((await api.details(ids[1])).seasons.length, 3)
+  assert.equal((await api.browse(query)).items[1].coverUrl, covers[ids[1]])
+  assert.deepEqual(await api.searchCovers(ids), covers)
+  assert.deepEqual(calls, ['search', 'directory', root.id, ids[1]])
+  await api.inspect(root.id)
+  await api.seasonDirectory(root.id)
+  assert.deepEqual(calls.slice(-3), [root.id, 'directory', 'directory'])
+})
+
+test('an outstanding recommendation page does not block search and manual refresh skips cached results', async () => {
+  let finish!: () => void
+  const waiting = new Promise<void>(resolve => { finish = resolve })
+  let calls = 0
+  const api = provider({
+    discover: async () => { await waiting; return { items: [], has_more: false } },
+    search: async () => ({ items: [{ ...root, episode_count: ++calls }], has_more: false })
+  })
+  const recommendations = api.browse({ mode: 'discover' })
+  const query = { mode: 'search' as const, query: root.title }
+  try {
+    const result = api.browse(query)
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(calls, 1)
+    assert.equal((await result).items[0].episodeCount, 1)
+    assert.equal((await api.browse(query)).items[0].episodeCount, 1)
+    assert.equal((await api.browse(query, true)).items[0].episodeCount, 2)
+  } finally {
+    finish()
+    await recommendations
+  }
+})
+
+test('a refresh supersedes old reads and the display cache stays bounded', async () => {
+  const cache = new DisplayCache<number>(2)
+  let release!: (value: number) => void
+  const slow = cache.load('a', () => new Promise(resolve => { release = resolve }))
+  cache.forget('a')
+  assert.equal(await cache.load('a', async () => 2), 2)
+  release(1)
+  assert.equal(await slow, 1)
+  assert.equal(cache.get('a'), 2)
+  cache.set('b', 3)
+  cache.set('c', 4)
+  assert.equal(cache.get('a'), undefined)
+  assert.equal(cache.get('b'), 3)
+})
+
+test('preview, series details and adaptation share a read until expiry, incomplete directories are retried', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+  let reads = 0
+  let directories = 0
+  const api = provider({
+    getSeries: async () => ({ ...root, related_novel_book_id: '90001', episode_count: ++reads }),
+    seasons: async () => ++directories === 1 ? { ...album, seasons: album.seasons.slice(0, 2) } : album
+  })
+  const [info, details] = await Promise.all([api.seriesCard(root.id), api.details(root.id)])
+  assert.equal(info.episodeCount, details.series.episodeCount)
+  assert.ok(details.seasonWarning)
+  assert.equal((await api.matchAdaptation('90001', root.id))?.seasons.length, 3)
+  assert.equal((await api.details(root.id)).seasonWarning, undefined)
+  assert.deepEqual([reads, directories], [1, 2])
+  t.mock.timers.tick(60_001)
+  assert.equal((await api.details(root.id)).series.episodeCount, 2)
+  assert.deepEqual([reads, directories], [2, 3])
+})
+
+test('single search result gets its poster directly and reuses the detail, failed calls stay retryable', async () => {
+  let reads = 0
+  let directories = 0
+  const api = provider({
+    search: async () => ({ items: [root], has_more: false }),
+    getSeries: async () => {
+      if (++reads === 1) throw new Error('offline')
+      return { ...root, cover_url: '//p3.byteimg.com/one' }
+    },
+    seasons: async () => { directories++; return album }
+  })
+  await api.browse({ mode: 'search', query: root.title })
+  await assert.rejects(api.searchCovers([root.id]), /offline/)
+  assert.deepEqual(await api.searchCovers([root.id]), { [root.id]: 'https://p3.byteimg.com/one' })
+  assert.equal(directories, 0)
+  await api.details(root.id)
+  await api.details(root.id)
+  assert.deepEqual([reads, directories], [2, 1])
+})
+
 test('search detail covers match the requested IDs even when the SDK returns them out of order or omits one', async () => {
   const api = provider({ getSeriesBatch: async ids => {
     assert.deepEqual(ids,['10001','10002','10003'])
@@ -42,6 +144,35 @@ test('search detail covers match the requested IDs even when the SDK returns the
     '10001':'https://p3.byteimg.com/one.heic','10003':'https://p3.byteimg.com/three.heic'
   })
   await assert.rejects(api.searchCovers(['bad']), /编号/)
+})
+
+test('an anonymous empty batch still fills all six search covers from one season directory', async () => {
+  const ids = Array.from({ length: 6 }, (_, i) => String(10001 + i))
+  const calls: string[] = []
+  const api = provider({
+    getSeriesBatch: async () => {
+      calls.push('batch')
+      throw Object.assign(new Error('empty response'), { code: 'ANONYMOUS_LIMITED' })
+    },
+    seasons: async id => {
+      calls.push(id)
+      return { id: '90000', seasons: [...ids, '10007'].reverse().map(series_id => ({
+        series_id, cover_url: '//p3.byteimg.com/' + series_id
+      })) }
+    }
+  })
+  assert.deepEqual(await api.searchCovers(ids), Object.fromEntries(ids.map(id => [id, 'https://p3.byteimg.com/' + id])))
+  assert.deepEqual(calls, ['batch', ids[0]])
+})
+
+test('a missing directory cover falls back to the matching series detail and rejects a mismatched ID', async () => {
+  const api = provider({
+    getSeriesBatch: async () => [],
+    seasons: async () => ({ id: '90000', seasons: [{ series_id: root.id, cover_url: 'javascript:invalid' }] }),
+    getSeries: async () => ({ ...root, cover_url: 'https://p3.byteimg.com/detail' })
+  })
+  assert.deepEqual(await api.searchCovers([root.id]), { [root.id]: 'https://p3.byteimg.com/detail' })
+  assert.deepEqual(await api.searchCovers(['10002']), {})
 })
 
 test('routine season lookup takes published counts from one SDK album call and leaves a reservation count unknown', async () => {
@@ -79,6 +210,38 @@ test('episode revisions require the detail total, exact IDs, owner and consecuti
   detail.series.episode_count = 2
   detail.series.id = '10002'
   assert.equal(await api.confirmedEpisodeOrder(root.id, listed), undefined)
+})
+
+test('a limited batch can confirm a revision only with a matching detail total and complete numbered pages', async () => {
+  const first = { id: '20001', series_id: root.id, number: 1, playable: true }
+  const second = { ...first, id: '20002', number: 2 }
+  const listed = new Set([first.id, second.id])
+  let count = 2
+  let last = first
+  let truncated = false
+  let failure = 'ANONYMOUS_LIMITED'
+  const api = provider({
+    getSeriesBatch: async () => { throw Object.assign(new Error(), { code: failure }) },
+    getSeries: async () => ({ ...root, episode_count: count }),
+    listEpisodes: async (_, options) => options?.cursor
+      ? { items: [last], has_more: truncated }
+      : { items: [second], has_more: true, cursor: 'next' }
+  })
+  assert.deepEqual(await api.confirmedEpisodeOrder(root.id, listed), [first.id, second.id])
+  for (const change of [{ number: 3 }, { number: 2 }, { id: '20002' }, { id: '20003' }]) {
+    last = { ...first, ...change }
+    assert.equal(await api.confirmedEpisodeOrder(root.id, listed), undefined)
+  }
+  last = { ...first, series_id: '30003' }
+  await assert.rejects(api.confirmedEpisodeOrder(root.id, listed), /所属作品/)
+  last = first
+  truncated = true
+  await assert.rejects(api.confirmedEpisodeOrder(root.id, listed), /分页不完整/)
+  truncated = false
+  count = 3
+  assert.equal(await api.confirmedEpisodeOrder(root.id, listed), undefined)
+  failure = 'RATE_LIMITED'
+  await assert.rejects(api.confirmedEpisodeOrder(root.id, listed), { code: 'RATE_LIMITED' })
 })
 
 test('details sort an unnumbered 第五季 after season four, including when that season is selected', async () => {

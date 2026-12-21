@@ -21,6 +21,7 @@ export interface SeasonCard {
   index?: number
   episodeCount?: number
   heat?: number
+  status?: SeriesCard['status']
 }
 
 export interface SimilarSeries {
@@ -42,6 +43,8 @@ export interface OriginalNovel {
 export interface SeriesDetails {
   series: SeriesCard
   seasons: SeasonCard[]
+  albumId?: string
+  format?: string
   /** The catalogue returned its declared number of distinct rows, including the selected work. */
   directoryComplete?: boolean
   seasonWarning?: string
@@ -214,10 +217,14 @@ export interface HongguoAPI {
   installAppUpdate(): Promise<Result<void>>
   onAppUpdate(listener: (update: AppUpdate) => void): () => void
   snapshot(): Promise<Result<Snapshot>>
-  browse(query: BrowseQuery): Promise<Result<BrowsePage>>
+  browse(query: BrowseQuery, refresh?: boolean): Promise<Result<BrowsePage>>
   searchCovers(ids: string[]): Promise<Result<Record<string, string>>>
   filters(genre: string): Promise<Result<FilterRow[]>>
+  seriesCard(id: string): Promise<Result<SeriesCard>>
   details(id: string): Promise<Result<SeriesDetails>>
+  knownAdaptations(bookId: string): Promise<Result<SeriesDetails[]>>
+  matchAdaptation(bookId: string, id: string): Promise<Result<SeriesDetails | null>>
+  seasonStatus(id: string): Promise<Result<SeriesCard['status']>>
   similarSeries(id: string): Promise<Result<SimilarSeries[]>>
   seasonHeat(id: string): Promise<Result<number | null>>
   follow(id: string): Promise<Result<Snapshot>>

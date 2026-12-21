@@ -3,7 +3,7 @@ import { Button, IconButton, Spinner, Theme, Tooltip } from '@radix-ui/themes'
 import { Bell, CalendarClock, CheckCheck, Clock3, Compass, LibraryBig, Minus, Moon, RefreshCw, Send, Settings as SettingsIcon, Square, Sun, X } from 'lucide-react'
 import { productName } from '../../../package.json'
 import newsboy from './assets/newsboy.png'
-import type { Result, SeasonCard, Snapshot } from '../../shared/types'
+import type { Result, SeasonCard, SeriesCard, Snapshot } from '../../shared/types'
 import { dateTime, messageOf, unwrap } from './lib'
 import { EmptyState, ErrorBanner } from './components/Common'
 import { WatchList } from './components/WatchList'
@@ -33,7 +33,7 @@ export default function App(): React.JSX.Element {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [detailHistory, setDetailHistory] = useState<{ id: string; title?: string; seasons?: SeasonCard[] }[]>([])
+  const [detailHistory, setDetailHistory] = useState<{ id: string; preview?: SeriesCard; title?: string; seasons?: SeasonCard[]; showNovel?: boolean }[]>([])
   const selected = detailHistory.at(-1)
   const mainRef = useRef<HTMLElement>(null)
   useEffect(() => { mainRef.current?.scrollTo(0, 0) }, [page])
@@ -43,13 +43,13 @@ export default function App(): React.JSX.Element {
     if (next === 'schedule') setScheduleOpened(true)
     setPage(next)
   }
-  const openSeries = (id: string): void => { setError(''); setDetailHistory([{ id }]) }
-  const openRelated = (id: string, previousTitle: string): void => {
+  const openSeries = (id: string, preview?: SeriesCard): void => { setError(''); setDetailHistory([{ id, preview }]) }
+  const openRelated = (id: string, previousTitle: string, returnToNovel = false, preview?: SeriesCard): void => {
     setError('')
     setDetailHistory(history => {
       const previous = history.at(-1)
-      if (!previous) return [{ id }]
-      return [...history.slice(0, -1), { ...previous, title: previousTitle }, { id }]
+      if (!previous) return [{ id, preview }]
+      return [...history.slice(0, -1), { ...previous, title: previousTitle, showNovel: returnToNovel }, { id, preview }]
     })
   }
   const switchSeason = (id: string, seasons: SeasonCard[]): void => {
@@ -181,8 +181,8 @@ export default function App(): React.JSX.Element {
         <span className={styles.compactSchedule}><i data-active={automatic} />{automatic ? nextCheck : '自动检查已暂停'}</span>
       </footer>}
       {notice && <div className={styles.toast} role="status"><CheckCheck size={17} />{notice}<button aria-label="关闭提示" onClick={() => setNotice('')}><X size={14} /></button></div>}
-      {selected && snapshot && <SeriesDialog key={selected.id} id={selected.id} knownSeasons={selected.seasons} watches={snapshot.watches} events={snapshot.events} onRead={markRead} busy={checking} mutationError={error}
-        onClose={() => setDetailHistory([])} onRelated={openRelated} onSeason={switchSeason} previousTitle={detailHistory.at(-2)?.title}
+      {selected && snapshot && <SeriesDialog key={selected.id} id={selected.id} preview={selected.preview} knownSeasons={selected.seasons} watches={snapshot.watches} events={snapshot.events} onRead={markRead} busy={checking} mutationError={error}
+        onClose={() => setDetailHistory([])} onRelated={openRelated} onSeason={switchSeason} previousTitle={detailHistory.at(-2)?.title} showNovel={selected.showNovel}
         onBack={detailHistory.length > 1 ? () => { setError(''); setDetailHistory(history => history.slice(0, -1)) } : undefined}
         onFollow={follow} onWatchSeasons={(id, watchSeasons) => void mutate(() => window.hongguo.updateWatch(id, { watchSeasons }))} />}
     </div>

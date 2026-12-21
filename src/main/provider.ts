@@ -1,9 +1,10 @@
 import { join } from 'node:path'
-import type { Client, Series, SeriesSummary } from 'openhongguo'
+import type { Album, Client, Episode, Series, SeriesSummary } from 'openhongguo'
 import type { BrowsePage, BrowseQuery, FilterRow, OriginalNovel, SeasonCard, SeriesCard, SeriesDetails, SimilarSeries } from '../shared/types'
 import { matchingFacets, similarMatches, themes } from './similarity'
 import { coverAddress } from '../shared/covers'
-import { orderedSeasons } from '../shared/seasons'
+import { orderedSeasons, seasonNumber } from '../shared/seasons'
+import { DisplayCache } from './display-cache'
 
 export class UserFacingError extends Error {}
 
@@ -38,6 +39,10 @@ function text(value: unknown, maxLength = 200): value is string {
   return typeof value === 'string' && value.length <= maxLength
 }
 
+function hasCode(error: unknown, ...codes: string[]): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && codes.includes(String(error.code))
+}
+
 function safeCover(url: unknown): string | undefined {
   if (typeof url !== 'string') return undefined
   try {
@@ -52,6 +57,10 @@ function safeCover(url: unknown): string | undefined {
   }
 }
 
+function publicationStatus(status?: number): NonNullable<SeriesCard['status']> {
+  return status === 1 ? 'completed' : status === 0 || status === 3 ? 'ongoing' : 'unknown'
+}
+
 function card(row: SeriesSummary): SeriesCard {
   validateId(row.id)
   if (!row.title?.trim()) throw new UserFacingError('红果返回的作品信息不完整，请稍后重试。')
@@ -62,7 +71,7 @@ function card(row: SeriesSummary): SeriesCard {
     description: row.description,
     coverUrl: safeCover(row.cover_url),
     episodeCount: typeof row.episode_count === 'number' && row.episode_count >= 0 ? row.episode_count : undefined,
-    status: detail.status === 1 ? 'completed' : detail.status === 0 || detail.status === 3 ? 'ongoing' : 'unknown',
+    status: publicationStatus(detail.status),
     tags: [...new Set([row.category, ...(detail.rows ?? []).filter((info) => [3, 9, 40].includes(info.kind)).map((info) => info.text)].filter((value): value is string => Boolean(value)))],
     note: detail.right_text
   }
@@ -72,9 +81,20 @@ function uniqueCards(rows: SeriesSummary[]): SeriesCard[] {
   return [...new Map(rows.filter((row) => row.id && row.title).map((row) => [row.id, card(row)])).values()]
 }
 
+function seasonTitle(title: string): string {
+  return seasonNumber({ id: '', title }) ? title.slice(0, title.lastIndexOf('第')).trim() : title.trim()
+}
+
+function linkedBookId(raw: Series): string | undefined {
+  const ids = [raw.novel?.book_id, raw.related_novel_book_id]
+    .filter((id): id is string => typeof id === 'string' && /^[1-9]\d*$/.test(id))
+  // Conflicting links cannot establish that two works share an original.
+  return new Set(ids).size === 1 ? ids[0] : undefined
+}
+
 function originalNovel(raw: Series): OriginalNovel | undefined {
   const novel = raw.novel
-  const bookId = [novel?.book_id, raw.related_novel_book_id].find(id => id && /^[1-9]\d*$/.test(id))
+  const bookId = linkedBookId(raw)
   const shortTitle = novel?.short_title?.trim()
   const title = novel?.title?.trim() || shortTitle
   const statusLabels: Record<number, string> = { 0: '已完结', 1: '连载中', 3: '今日更新' }
@@ -106,7 +126,12 @@ export function normalizeSeasonList(
   const byId = new Map(seasons.map(season => [season.id, season]))
   const albumRoot = byId.get(root.id)
   const directoryComplete = Boolean(albumRoot) && byId.size === expectedCount
-  byId.set(root.id, { ...root, index: albumRoot?.index && albumRoot.index > 0 ? albumRoot.index : root.index, episodeCount: root.episodeCount ?? albumRoot?.episodeCount })
+  byId.set(root.id, {
+    ...root,
+    index: albumRoot?.index && albumRoot.index > 0 ? albumRoot.index : root.index,
+    episodeCount: root.episodeCount ?? albumRoot?.episodeCount,
+    status: root.status && root.status !== 'unknown' ? root.status : albumRoot?.status
+  })
   const unique = orderedSeasons([...byId.values()])
   if (typeof expectedCount === 'number' && Number.isFinite(expectedCount) && expectedCount > unique.length) {
     return {
@@ -123,32 +148,63 @@ export function normalizeSeasonList(
 
 export class Provider {
   private queue: Promise<unknown> = Promise.resolve()
+  private recommendations: Promise<unknown> = Promise.resolve()
+  private markProfileReady!: () => void
+  private readonly profileReady = new Promise<void>(resolve => { this.markProfileReady = resolve })
+  private retryCoverBatchAt = 0
+  private readonly pages = new DisplayCache<BrowsePage>(12, 45_000)
+  private readonly titles = new DisplayCache<string>(300, 5 * 60_000)
+  private readonly posters = new DisplayCache<string>(300, 5 * 60_000)
+  private readonly seriesInfo = new DisplayCache<Series>(48)
+  private readonly albums = new DisplayCache<Album>(96)
   private readonly heatCache = new Map<string, { value: number | null; checked: number }>()
-  private readonly opened = new Map<string, { details: SeriesDetails; genre: string }>()
+  private readonly opened = new Map<string, { details: SeriesDetails; genre: string; checked: number }>()
 
-  constructor(private readonly dataPath: string, private clientPromise?: Promise<Client>) {}
+  constructor(private readonly dataPath: string, private clientPromise?: Promise<Client>) {
+    if (clientPromise) this.markProfileReady()
+  }
 
   private client(): Promise<Client> {
-    this.clientPromise ??= import('openhongguo').then(({ createClient }) => createClient({
-      profile: join(this.dataPath, 'anonymous.json'),
-      timeoutMs: 20_000,
-      retryAttempts: 1,
-      deviceResets: 0
-    })).catch((error: unknown) => {
+    this.clientPromise ??= import('openhongguo').then(({ createClient, fileProfileStore }) => {
+      const store = fileProfileStore(join(this.dataPath, 'anonymous.json'))
+      return createClient({
+        profile: {
+          ...store,
+          load: async () => {
+            const profile = await store.load()
+            if (profile) this.markProfileReady()
+            return profile
+          },
+          save: async profile => {
+            await store.save(profile)
+            this.markProfileReady()
+          }
+        },
+        timeoutMs: 20_000,
+        retryAttempts: 1,
+        deviceResets: 0
+      })
+    }).catch((error: unknown) => {
       this.clientPromise = undefined
       throw error
     })
     return this.clientPromise
   }
 
-  /** The SDK shares an anonymous profile; serialize calls instead of creating competing devices. */
-  private request<T>(operation: (client: Client) => Promise<T>): Promise<T> {
-    const result = this.queue.then(async () => operation(await this.client()))
-    this.queue = result.catch(() => undefined)
+  /** Only the slow recommendation feed may overlap interactive work. Wait for
+   * the shared profile to be loaded or saved before allowing that overlap. */
+  private request<T>(operation: (client: Client) => Promise<T>, recommendation = false): Promise<T> {
+    const start = recommendation ? Promise.all([this.queue, this.recommendations]) : this.queue
+    const result = start.then(async () => operation(await this.client()))
+    const done = result.catch(() => undefined)
+    if (recommendation) {
+      this.recommendations = done
+      this.queue = Promise.all([this.queue, Promise.race([this.profileReady, done])])
+    } else this.queue = done
     return result
   }
 
-  async browse(query: BrowseQuery): Promise<BrowsePage> {
+  async browse(query: BrowseQuery, refresh = false): Promise<BrowsePage> {
     if (!query || !['discover', 'search', 'rank', 'filter'].includes(query.mode)) {
       throw new UserFacingError('请选择有效的浏览方式。')
     }
@@ -163,6 +219,23 @@ export class Provider {
         if (!text(key) || !Array.isArray(values) || values.length > 40 || values.some((value) => !text(value))) throw new UserFacingError('筛选条件无效。')
       }
     }
+    const key = JSON.stringify(query)
+    if (refresh) this.pages.forget(key)
+    const page = query.cursor ? await this.fetchPage(query) : await this.pages.load(key, () => this.fetchPage(query))
+    const items = page.items.map(item => {
+      if (refresh) {
+        this.seriesInfo.forget(item.id)
+        this.albums.forget(item.id)
+        this.posters.forget(item.id)
+      }
+      if (query.mode === 'search') this.titles.set(item.id, item.title)
+      if (item.coverUrl) this.posters.set(item.id, item.coverUrl)
+      return { ...item, coverUrl: item.coverUrl ?? this.posters.get(item.id) }
+    })
+    return { ...page, items }
+  }
+
+  private fetchPage(query: BrowseQuery): Promise<BrowsePage> {
     return this.request(async (client) => {
       if (query.mode === 'rank') {
         const page = await client.shortRank({ content: query.content, board: query.board, cursor: query.cursor })
@@ -194,7 +267,7 @@ export class Provider {
           ? await client.shortFilter({ cursor: query.cursor, selections: { ...query.selections, ...(query.genre ? { genre: [query.genre] } : {}) } })
           : await client.discover({ cursor: query.cursor })
       return { items: uniqueCards(page.items), cursor: page.cursor, hasMore: page.has_more && Boolean(page.cursor) }
-    })
+    }, query.mode === 'discover')
   }
 
   async filters(genre: string): Promise<FilterRow[]> {
@@ -204,63 +277,193 @@ export class Provider {
     })))
   }
 
+  /** Resolve the first missing poster and any requested siblings together. The
+   * renderer can display each group and stop requesting more after a new search. */
   async searchCovers(ids: string[]): Promise<Record<string, string>> {
     if (!Array.isArray(ids) || ids.length > 10) throw new UserFacingError('封面查询数量无效。')
     ids.forEach(validateId)
     const requested = new Set(ids)
     const covers: Record<string, string> = {}
     if (!requested.size) return covers
-    const rows = await this.request(client => client.getSeriesBatch([...requested]))
-    for (const { series } of rows) {
-      const url = safeCover(series?.cover_url)
-      if (url && requested.has(series.id)) covers[series.id] = url
+    const add = (id: string, address?: string): void => {
+      if (!requested.has(id) || covers[id]) return
+      const url = safeCover(address)
+      if (url) {
+        this.posters.set(id, url)
+        covers[id] = url
+      }
     }
+    for (const id of requested) {
+      const poster = this.posters.get(id)
+      if (poster) covers[id] = poster
+    }
+    const first = ids[0]
+    if (covers[first]) return covers
+    // Titles only select the cheaper lookup. Covers are always keyed by the SDK's exact ID.
+    const title = this.titles.get(first)
+    const grouped = title && ids.slice(1).some(id => {
+      const other = this.titles.get(id)
+      return other && other !== title && seasonTitle(other) === seasonTitle(title)
+    })
+    if (!grouped && requested.size > 1 && Date.now() >= this.retryCoverBatchAt) {
+      try {
+        const rows = await this.request(client => client.getSeriesBatch([...requested].filter(id => !covers[id])))
+        for (const { series } of rows) {
+          if (series) add(series.id, series.cover_url)
+        }
+      } catch (error) {
+        if (!hasCode(error, 'ANONYMOUS_LIMITED', 'CONTENT_UNAVAILABLE')) throw error
+      }
+      // An empty anonymous batch is common even when each directory is public.
+      if (!Object.keys(covers).length) this.retryCoverBatchAt = Date.now() + 5 * 60_000
+    }
+    if (covers[first]) return covers
+    const tryDetail = async (): Promise<void> => {
+      try {
+        const series = await this.displaySeries(first)
+        add(first, series.cover_url)
+      } catch (error) {
+        if (!(error instanceof UserFacingError) && !hasCode(error, 'CONTENT_UNAVAILABLE', 'ANONYMOUS_LIMITED', 'AUTHENTICATION_REQUIRED')) throw error
+      }
+    }
+    if (title && !grouped) {
+      await tryDetail()
+      if (covers[first]) return covers
+    }
+    try {
+      const album = await this.displayAlbum(first)
+      for (const season of album.seasons ?? []) add(season.series_id, season.cover_url)
+    } catch (error) {
+      if (!hasCode(error, 'ALBUM_UNAVAILABLE', 'CONTENT_UNAVAILABLE', 'ANONYMOUS_LIMITED')) throw error
+    }
+    if (!covers[first] && (!title || grouped)) await tryDetail()
     return covers
   }
 
-  async seasonDirectory(id: string): Promise<{ seasons: SeasonCard[]; expectedCount?: number; coverUrl?: string }> {
+  private async displaySeries(id: string): Promise<Series> {
+    const raw = await this.seriesInfo.load(id, () => this.readSeries(id), row => Boolean(row.title?.trim()))
+    const poster = safeCover(raw.cover_url)
+    if (poster) this.posters.set(id, poster)
+    return raw
+  }
+
+  private async displayAlbum(id: string): Promise<Album> {
+    const album = await this.albums.load(id, () => this.request(client => client.seasons(id)), value => {
+      const rows = value.seasons ?? []
+      // A later request can fill a missing index, reservation or incomplete directory.
+      if (!rows.some(row => row.series_id === id) || rows.length !== value.season_count ||
+        new Set(rows.map(row => row.series_id)).size !== rows.length ||
+        rows.some(row => !/^\d{5,30}$/.test(row.series_id) || (rows.length > 1 && !(row.index && row.index > 0)))) return false
+      for (const row of rows) this.albums.set(row.series_id, value)
+      return true
+    })
+    for (const row of album.seasons ?? []) {
+      const url = safeCover(row.cover_url)
+      if (url) this.posters.set(row.series_id, url)
+    }
+    return album
+  }
+
+  async seasonDirectory(id: string): Promise<{ seasons: SeasonCard[]; expectedCount?: number; coverUrl?: string; albumId?: string }> {
     validateId(id)
     const album = await this.request(client => client.seasons(id))
+    for (const seriesId of [id, ...(album.seasons ?? []).map(row => row.series_id)]) {
+      this.albums.forget(seriesId)
+      this.seriesInfo.forget(seriesId)
+    }
+    return this.directory(id, album)
+  }
+
+  private directory(id: string, album: Album): { seasons: SeasonCard[]; expectedCount?: number; coverUrl?: string; albumId?: string } {
     const rows = album.seasons ?? []
     const seasons = rows.map((row): SeasonCard => {
       validateId(row.series_id)
-      return { id: row.series_id, title: row.title || (row.index && row.index > 0 ? `第 ${row.index} 季` : '未命名作品'), index: row.index,
+      return { id: row.series_id, title: row.title || (row.index && row.index > 0 ? `第 ${row.index} 季` : '未命名作品'), index: row.index, status: publicationStatus(row.status),
         episodeCount: typeof row.episode_count === 'number' && Number.isSafeInteger(row.episode_count) && row.episode_count >= 0 ? row.episode_count : undefined }
     })
-    return { seasons, expectedCount: album.season_count, coverUrl: safeCover(rows.find(row => row.series_id === id)?.cover_url) }
+    return { seasons, expectedCount: album.season_count, albumId: album.id && album.id !== '0' ? album.id : undefined, coverUrl: safeCover(rows.find(row => row.series_id === id)?.cover_url) }
   }
 
-  async inspect(id: string, includeSeasons = true): Promise<Inspection> {
+  private async readSeries(id: string): Promise<Series> {
     validateId(id)
     const raw = await this.request((client) => client.getSeries(id))
     if (raw.id !== id) throw new UserFacingError('返回的作品编号不一致，已保留原有记录。')
+    return raw
+  }
+
+  async inspect(id: string, includeSeasons = true): Promise<Inspection> {
+    const raw = await this.readSeries(id)
+    this.seriesInfo.forget(id)
+    return this.inspectSeries(raw, includeSeasons ? 'detail' : 'single')
+  }
+
+  private async inspectSeries(raw: Series, mode: 'detail' | 'single' | 'adaptation' | 'display'): Promise<Inspection> {
+    const id = raw.id
     const series = card(raw)
     const heat = this.rememberHeat(raw)
-    const root: SeasonCard = { id, title: series.title, index: raw.season_index, episodeCount: series.episodeCount, heat: heat ?? undefined }
+    const root: SeasonCard = { id, title: series.title, index: raw.season_index, episodeCount: series.episodeCount, heat: heat ?? undefined, status: series.status }
     const genre = series.tags.some(tag => /AI漫剧|AI剧/i.test(tag)) ? 'ai_series'
       : raw.content_type === 1004 || series.tags.some(tag => /漫剧|动态漫/.test(tag)) ? 'comic_series' : 'short_play'
-    const isMultiSeason = Boolean(raw.is_multi_season || raw.related_album_id)
-    if (!includeSeasons) return { series, seasons: [root], seasonListAvailable: false, isMultiSeason }
-    const metadata = { series, genre, originalNovel: originalNovel(raw) }
+    const albumId = raw.related_album_id && /^[1-9]\d*$/.test(raw.related_album_id) ? raw.related_album_id : undefined
+    const isMultiSeason = Boolean(raw.is_multi_season || albumId)
+    if (mode === 'single') return { series, seasons: [root], seasonListAvailable: false, isMultiSeason }
+    const format = genre === 'ai_series' ? 'AI 剧' : genre === 'comic_series' ? '漫剧' : raw.content_type === 1 ? '真人剧' : undefined
+    const metadata = { series, genre, format, albumId, originalNovel: originalNovel(raw) }
+    if (mode === 'adaptation' && !isMultiSeason && !seasonNumber(root)) {
+      return { ...metadata, seasons: [root], seasonListAvailable: true }
+    }
     try {
-      const { seasons, expectedCount } = await this.seasonDirectory(id)
-      return { ...metadata, ...normalizeSeasonList(seasons, root, expectedCount, isMultiSeason) }
+      const directory = mode === 'detail' ? await this.seasonDirectory(id) : this.directory(id, await this.displayAlbum(id))
+      series.coverUrl ??= directory.coverUrl
+      return { ...metadata, albumId: albumId ?? directory.albumId, ...normalizeSeasonList(directory.seasons, root, directory.expectedCount, isMultiSeason) }
     } catch (error) {
-      const isSingle = !raw.is_multi_season && !raw.related_album_id
-      const unavailable = typeof error === 'object' && error !== null && 'code' in error && error.code === 'ALBUM_UNAVAILABLE'
+      const isSingle = !isMultiSeason
+      const unavailable = hasCode(error, 'ALBUM_UNAVAILABLE')
       return { ...metadata, seasons: orderedSeasons([root]), seasonListAvailable: isSingle && unavailable, seasonWarning: isSingle && unavailable ? undefined : toUserMessage(error) }
     }
   }
 
+  async seriesCard(id: string): Promise<SeriesCard> {
+    validateId(id)
+    return card(await this.displaySeries(id))
+  }
+
   async details(id: string): Promise<SeriesDetails> {
-    const result = await this.inspect(id)
-    const details = { series: result.series, originalNovel: result.originalNovel, seasons: result.seasons.map(season => ({
+    validateId(id)
+    return this.rememberDetails(await this.inspectSeries(await this.displaySeries(id), 'display'))
+  }
+
+  private rememberDetails(result: Inspection): SeriesDetails {
+    const id = result.series.id
+    const details = { series: result.series, albumId: result.albumId, format: result.format, originalNovel: result.originalNovel, seasons: result.seasons.map(season => ({
       ...season, heat: season.heat ?? this.cachedHeat(season.id) ?? undefined
     })), seasonWarning: result.seasonWarning, directoryComplete: result.directoryComplete }
     this.opened.delete(id)
-    this.opened.set(id, { details, genre: result.genre ?? 'short_play' })
+    this.opened.set(id, { details, genre: result.genre ?? 'short_play', checked: Date.now() })
     if (this.opened.size > 16) this.opened.delete(this.opened.keys().next().value!)
     return details
+  }
+
+  knownAdaptations(bookId: string): SeriesDetails[] {
+    validateId(bookId)
+    return [...this.opened.values()]
+      .filter(({ details, checked }) => details.originalNovel?.bookId === bookId && Date.now() - checked < 5 * 60_000)
+      .map(({ details }) => details)
+  }
+
+  async matchAdaptation(bookId: string, id: string): Promise<SeriesDetails | null> {
+    validateId(bookId)
+    validateId(id)
+    const raw = await this.displaySeries(id)
+    if (linkedBookId(raw) !== bookId) return null
+    return this.rememberDetails(await this.inspectSeries(raw, 'adaptation'))
+  }
+
+  async seasonStatus(id: string): Promise<SeriesCard['status']> {
+    validateId(id)
+    const raw = await this.displaySeries(id)
+    this.rememberHeat(raw)
+    return publicationStatus(raw.status)
   }
 
   private rememberHeat(raw: Series): number | null {
@@ -288,8 +491,7 @@ export class Provider {
     let raw: Series
     try { raw = await this.request(client => client.getSeries(id)) }
     catch (error) {
-      if (typeof error === 'object' && error !== null && 'code' in error &&
-          ['ANONYMOUS_LIMITED', 'CONTENT_UNAVAILABLE', 'AUTHENTICATION_REQUIRED'].includes(String(error.code))) return this.cacheHeat(id, null)
+      if (hasCode(error, 'ANONYMOUS_LIMITED', 'CONTENT_UNAVAILABLE', 'AUTHENTICATION_REQUIRED')) return this.cacheHeat(id, null)
       throw error
     }
     if (raw.id !== id) throw new UserFacingError('热度所属作品不一致。')
@@ -327,8 +529,14 @@ export class Provider {
   }
 
   async episodeIds(id: string, allowEmpty: boolean): Promise<string[]> {
+    const episodes = await this.episodeListing(id)
+    if (!episodes.length && !allowEmpty) throw new UserFacingError('分集列表暂时为空，已保留上次结果。')
+    return [...new Set(episodes.map(episode => episode.id))]
+  }
+
+  private async episodeListing(id: string): Promise<Pick<Episode, 'id' | 'series_id' | 'number'>[]> {
     validateId(id)
-    const ids = new Set<string>()
+    const episodes: Pick<Episode, 'id' | 'series_id' | 'number'>[] = []
     const cursors = new Set<string>()
     let cursor: string | undefined
     for (let pageNumber = 0; pageNumber < 100; pageNumber++) {
@@ -337,12 +545,9 @@ export class Provider {
       for (const episode of page.items) {
         validateId(episode.id)
         if (episode.series_id !== id) throw new UserFacingError('分集所属作品不一致，已保留上次结果。')
-        ids.add(episode.id)
+        episodes.push({ id: episode.id, series_id: episode.series_id, number: episode.number })
       }
-      if (!page.has_more) {
-        if (ids.size === 0 && !allowEmpty) throw new UserFacingError('分集列表暂时为空，已保留上次结果。')
-        return [...ids]
-      }
+      if (!page.has_more) return episodes
       if (!page.cursor || cursors.has(page.cursor)) throw new UserFacingError('分集列表分页不完整，已保留上次结果。')
       cursors.add(page.cursor)
       cursor = page.cursor
@@ -354,11 +559,18 @@ export class Provider {
   async confirmedEpisodeOrder(id: string, listed: Set<string>): Promise<string[] | undefined> {
     validateId(id)
     if (!listed.size) return undefined
-    const [detail] = await this.request(client => client.getSeriesBatch([id]))
-    if (detail?.series?.id !== id || detail.series.episode_count !== listed.size ||
-        !Array.isArray(detail.episodes) || detail.episodes.length !== listed.size) return undefined
+    const [detail] = await this.request(client => client.getSeriesBatch([id])).catch(error => {
+      if (hasCode(error, 'ANONYMOUS_LIMITED')) return []
+      throw error
+    })
+    // Some anonymous batches are empty even for published seasons. Require the
+    // single-series total and a fresh, complete listing to agree before retiring IDs.
+    const series = detail ? detail.series : await this.readSeries(id)
+    if (series?.id !== id || series.episode_count !== listed.size) return undefined
+    const episodes = detail ? detail.episodes : await this.episodeListing(id)
+    if (!Array.isArray(episodes) || episodes.length !== listed.size) return undefined
 
-    const ordered = [...detail.episodes].sort((a, b) => a.number - b.number)
+    const ordered = [...episodes].sort((a, b) => a.number - b.number)
     const remaining = new Set(listed)
     if (!ordered.every((episode, i) => episode.series_id === id && episode.number === i + 1 && remaining.delete(episode.id))) return undefined
     return ordered.map(episode => episode.id)

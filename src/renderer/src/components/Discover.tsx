@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Checkbox, Spinner } from '@radix-ui/themes'
-import { Check, Plus, RefreshCw, Search } from 'lucide-react'
-import type { BrowsePage, BrowseQuery, FilterRow, WatchItem } from '../../../shared/types'
-import { Choices, PageHeader, PageToolbar, SearchField, Tags, type Choice } from './PageControls'
+import { Check, ChevronRight, Plus, RefreshCw, Search } from 'lucide-react'
+import type { BrowsePage, BrowseQuery, FilterRow, SeriesCard, WatchItem } from '../../../shared/types'
+import { Choices, PageHeader, PageToolbar, SearchField, type Choice } from './PageControls'
 import { messageOf, unwrap } from '../lib'
 import { Cover, EmptyState, ErrorBanner } from './Common'
 import styles from '../App.module.css'
@@ -31,13 +31,15 @@ function Facet({ label, value, options, disabled, onChange }: {
   </div>
 }
 
-export function Discover({ watches, busy, onOpen, onFollow }: { watches: WatchItem[]; busy: boolean; onOpen(id: string): void; onFollow(id: string): Promise<boolean> }): React.JSX.Element {
-  const [query, selectQuery] = useState<BrowseQuery>({ mode: 'discover' })
+export function Discover({ watches, busy, onOpen, onFollow }: { watches: WatchItem[]; busy: boolean; onOpen(id: string, preview: SeriesCard): void; onFollow(id: string): Promise<boolean> }): React.JSX.Element {
+  const [{ query, refresh }, selectQuery] = useState<{ query: BrowseQuery; refresh: boolean }>({ query: { mode: 'discover' }, refresh: false })
   const [search, setSearch] = useState('')
   const [result, setResult] = useState<BrowsePage | null>(null)
   const [ranking, setRanking] = useState<Pick<BrowsePage, 'contents' | 'content' | 'board'>>({})
   const [loading, setLoading] = useState(true)
   const [moreLoading, setMoreLoading] = useState(false)
+  const [pendingCovers, setPendingCovers] = useState<Set<string>>(new Set())
+  const [coverError, setCoverError] = useState('')
   const [error, setError] = useState('')
   const [rows, setRows] = useState<FilterRow[]>([])
   const [filterError, setFilterError] = useState('')
@@ -48,20 +50,37 @@ export function Discover({ watches, busy, onOpen, onFollow }: { watches: WatchIt
   const followed = useMemo(() => new Map(watches.map(item => [item.id, item.series.coverUrl])), [watches])
   const followedRef = useRef(followed)
   useEffect(() => { followedRef.current = followed }, [followed])
+  const requestedCovers = useRef(new Set<string>())
   const fillSearchCovers = useCallback(async (page: BrowsePage, generation: number): Promise<void> => {
-    const ids = page.items.filter(item => !item.coverUrl && !followedRef.current.get(item.id)).map(item => item.id)
-    for (let i = 0; i < ids.length && generation === requestId.current; i += 10) {
-      try {
-        const urls = unwrap(await window.hongguo.searchCovers(ids.slice(i, i + 10)))
+    const missing = page.items.filter(item => !item.coverUrl && !followedRef.current.get(item.id) &&
+      !requestedCovers.current.has(item.id)).map(item => item.id)
+    if (!missing.length) return
+    for (const id of missing) requestedCovers.current.add(id)
+    setPendingCovers(previous => new Set([...previous, ...missing]))
+    let ids = missing
+    try {
+      while (ids.length && generation === requestId.current) {
+        const urls = unwrap(await window.hongguo.searchCovers(ids.slice(0, 10)))
         if (generation !== requestId.current) return
+        // Each response has checked the first ID, even if no poster exists.
+        const finished = new Set([ids[0], ...Object.keys(urls)])
+        ids = ids.filter(id => !finished.has(id))
+        setPendingCovers(previous => new Set([...previous].filter(id => !finished.has(id))))
         setResult(previous => previous && { ...previous, items: previous.items.map(item =>
           !item.coverUrl && urls[item.id] ? { ...item, coverUrl: urls[item.id] } : item) })
-      } catch { /* A failed cover lookup must leave the search results usable. */ }
+      }
+    } catch (error) {
+      if (generation !== requestId.current) return
+      for (const id of ids) requestedCovers.current.delete(id)
+      setPendingCovers(previous => new Set([...previous].filter(id => !ids.includes(id))))
+      setCoverError(messageOf(error))
     }
   }, [])
   const genre = query.genre ?? 'short_play'
 
   function setQuery(next: BrowseQuery): void {
+    setPendingCovers(new Set())
+    setCoverError('')
     setSelected(new Set())
     setResult(null)
     setMoreLoading(false)
@@ -72,20 +91,21 @@ export function Discover({ watches, busy, onOpen, onFollow }: { watches: WatchIt
       setFilterError('')
     }
     if (next === query) setRevision(n => n + 1)
-    else selectQuery(next)
+    selectQuery({ query: next, refresh: next === query })
   }
   useEffect(() => {
     const current = ++requestId.current
+    requestedCovers.current.clear()
     let alive = true
     if (query.mode === 'search' && !query.query?.trim()) return
-    void window.hongguo.browse(query.mode === 'filter' ? { ...query, genre: query.genre ?? 'short_play' } : query).then(unwrap).then(value => {
+    void window.hongguo.browse(query.mode === 'filter' ? { ...query, genre: query.genre ?? 'short_play' } : query, refresh).then(unwrap).then(value => {
       if (!alive || current !== requestId.current) return
       setResult(value)
       if (query.mode === 'search') void fillSearchCovers(value, current)
       if (query.mode === 'rank') setRanking({ contents: value.contents, content: value.content, board: value.board })
     }).catch(e => { if (alive && current === requestId.current) setError(messageOf(e)) }).finally(() => { if (alive && current === requestId.current) setLoading(false) })
     return () => { alive = false; requestId.current++ }
-  }, [query, revision, fillSearchCovers])
+  }, [query, revision, refresh, fillSearchCovers])
 
   useEffect(() => {
     if (query.mode !== 'filter') return
@@ -102,7 +122,14 @@ export function Discover({ watches, busy, onOpen, onFollow }: { watches: WatchIt
     try {
       const next = unwrap(await window.hongguo.browse({ ...query, ...(query.mode === 'filter' ? { genre } : {}), cursor: result.cursor }))
       if (current !== requestId.current) return
-      setResult(previous => previous ? { ...previous, ...next, items: Array.from(new Map([...previous.items, ...next.items].map(item => [item.id, item])).values()) } : next)
+      setResult(previous => {
+        if (!previous) return next
+        const items = new Map(previous.items.map(item => [item.id, item]))
+        for (const item of next.items) {
+          items.set(item.id, { ...item, coverUrl: item.coverUrl ?? items.get(item.id)?.coverUrl })
+        }
+        return { ...previous, ...next, items: [...items.values()] }
+      })
       if (query.mode === 'search') void fillSearchCovers(next, current)
     } catch (e) { if (current === requestId.current) setError(messageOf(e)) }
     finally { if (current === requestId.current) setMoreLoading(false) }
@@ -156,7 +183,7 @@ export function Discover({ watches, busy, onOpen, onFollow }: { watches: WatchIt
           setQuery({ mode: 'search', query: search.trim() })
         }
       }}>
-        <SearchField label="搜索红果作品" placeholder="搜索作品名称" value={search} onChange={setSearch} />
+        <SearchField label="搜索红果作品" placeholder="搜索剧名或原著书名" value={search} onChange={setSearch} />
         <Button type="submit" disabled={!search.trim() || adding}>搜索</Button>
       </form>
     </PageHeader>
@@ -189,35 +216,43 @@ export function Discover({ watches, busy, onOpen, onFollow }: { watches: WatchIt
     {error && <ErrorBanner>{error} <button className={styles.textButton}
       onClick={() => result ? void loadMore() : setQuery(query)}>重试</button></ErrorBanner>}
     {loading ? (
-      <div className={styles.loadingState} role="status"><Spinner /><span>正在加载作品…</span></div>
+      <div role="status">
+        <div className={styles.selectionBar}><Spinner size="1" />正在加载作品…</div>
+        <div className={styles.discoverGrid} aria-hidden="true">
+          {Array.from({ length: 12 }, (_, i) => <div key={i} className={styles.posterSkeleton}><i /><i /><i /></div>)}
+        </div>
+      </div>
     ) : result?.items.length ? <>
       <div className={styles.selectionBar}>
+        {query.mode === 'search' && <strong title={query.query}>“{query.query}”</strong>}
+        <span>{selectedCount ? '已选 ' + selectedCount + ' 部' : '已加载 ' + result.items.length + ' 部'}</span>
+        {coverError && <Button size="1" variant="ghost" title={coverError} disabled={pendingCovers.size > 0}
+          onClick={() => { setCoverError(''); void fillSearchCovers(result, requestId.current) }}>重试封面</Button>}
         <label>
           <Checkbox checked={selectable.length > 0 && selectable.every(item => selected.has(item.id)) ? true : selectedCount ? 'indeterminate' : false}
             onCheckedChange={checked => setSelected(checked ? new Set(selectable.map(item => item.id)) : new Set())}
             disabled={disableActions || selectable.length === 0} />
           全选
         </label>
-        <span>{selectedCount ? '已选 ' + selectedCount + ' 部' : '已加载 ' + result.items.length + ' 部'}</span>
         {selectedCount > 0 && <Button size="1" variant="soft" disabled={disableActions} onClick={() => void addSelected()}>
           {adding ? <Spinner /> : <Plus size={14} />}追更所选
         </Button>}
       </div>
       <div className={styles.discoverGrid}>
         {result.items.map((item, index) => <article key={item.id} className={styles.discoverCard} data-selected={selected.has(item.id)}>
-          <button className={styles.coverButton} onClick={() => onOpen(item.id)} aria-label={'查看' + item.title}>
-            <Cover url={item.coverUrl ?? followed.get(item.id)} title={item.title} />
+          <button className={styles.coverButton} onClick={() => onOpen(item.id, item)} aria-label={'查看' + item.title}>
+            <Cover url={item.coverUrl ?? followed.get(item.id)} title={item.title} pending={pendingCovers.has(item.id)} priority={index < 6} />
             {query.mode === 'rank' && <span className={styles.rank} data-top={index < 3}>{index + 1}</span>}
+            <span className={styles.posterMeta}>
+              <span>{item.note || item.tags.slice(0, 2).join(' · ')}</span>
+              <b>{item.episodeCount === undefined ? '集数待公布' : item.episodeCount + ' 集'}</b>
+            </span>
           </button>
-          <div className={styles.discoverInfo}>
-            <button className={styles.cardTitle} title={item.title} onClick={() => onOpen(item.id)}>{item.title}</button>
-            <small>{item.episodeCount === undefined ? '集数待公布' : item.episodeCount + ' 集'}{item.note && ' · ' + item.note}</small>
-            <Tags items={item.tags.slice(0, 2)} />
-          </div>
+          <button className={styles.cardTitle} title={item.title} onClick={() => onOpen(item.id, item)}>{item.title}</button>
           <Checkbox className={styles.pickWork} aria-label={'选择' + item.title} checked={selected.has(item.id)}
             disabled={disableActions || followed.has(item.id)} onCheckedChange={checked => toggleSelection(item.id, checked === true)} />
           <div className={styles.cardFooter}>
-            <button className={styles.textButton} onClick={() => onOpen(item.id)}>查看详情</button>
+            <button className={styles.textButton} onClick={() => onOpen(item.id, item)}>查看详情<ChevronRight size={13} /></button>
             <Button size="1" variant="soft" color={followed.has(item.id) ? 'gray' : undefined}
               disabled={disableActions || followed.has(item.id)} onClick={() => void onFollow(item.id)}>
               {followed.has(item.id) ? <><Check size={14} />已追更</> : <><Plus size={14} />追更</>}

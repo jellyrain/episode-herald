@@ -110,8 +110,8 @@ export class Monitor {
     return { watches, tasks, events: this.store.events(), settings, checking: this.checking, nextCheckAt, dataPath: this.dataPath, ...this.store.checkState() }
   }
 
-  browse(query: BrowseQuery): Promise<BrowsePage> {
-    return this.provider.browse(query)
+  browse(query: BrowseQuery, refresh = false): Promise<BrowsePage> {
+    return this.provider.browse(query, refresh)
   }
 
   filters(genre: string): Promise<FilterRow[]> {
@@ -313,6 +313,17 @@ export class Monitor {
     return candidates.filter(id => !known.has(id))
   }
 
+  private async confirmsEmptySeason(id: string): Promise<boolean> {
+    try {
+      const { series } = await this.provider.inspect(id, false)
+      // The SDK may omit a zero count while retaining the exact label “全0集”.
+      return series.id === id && (series.episodeCount === 0 ||
+        (series.episodeCount === undefined && /^全\s*0\s*集$/.test(series.note?.trim() ?? '')))
+    } catch {
+      return false
+    }
+  }
+
   private async checkRecord(record: WatchRecord, existingInspection?: Inspection, checkAllSeasons = false): Promise<{ failed: boolean; events: number }> {
     const now = new Date().toISOString()
     const previouslyReady = record.item.baselineReady
@@ -399,6 +410,12 @@ export class Monitor {
           const limited = typeof error === 'object' && error !== null && 'code' in error && error.code === 'ANONYMOUS_LIMITED'
           if (canAwaitPremiere && (limited || isUnavailable(error))) {
             season.awaitingPremiere = true
+            season.baselineReady = true
+          } else if (limited && inspection.seasonListAvailable && season.id !== record.item.id &&
+              !hasPublishedEpisodes(season) && !directoryCount && season.index && season.index < latestListedIndex &&
+              await this.confirmsEmptySeason(season.id)) {
+            // A later entry (e.g. a spin-off) can premiere first. Keep polling this
+            // explicitly empty season without claiming it is available to reserve.
             season.baselineReady = true
           } else if (!hasPublishedEpisodes(season) && isUnavailable(error) &&
               (directoryCount === 0 || (directoryCount === undefined && season.firstEpisodesPending))) {

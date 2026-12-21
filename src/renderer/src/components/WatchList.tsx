@@ -106,7 +106,7 @@ function CheckResult({ item, summary, info, featured }: Row & { info?: ReturnTyp
   </span>
 }
 
-function CardBody({ item, summary, featured, onOpen }: Row & { featured: boolean; onOpen(id: string): void }): React.JSX.Element {
+function CardBody({ item, summary, featured, priority, onOpen }: Row & { featured: boolean; priority: boolean; onOpen(id: string): void }): React.JSX.Element {
   const { series, paused, lastError, lastCheckedAt } = item
   const { unread, result } = summary
   const news = featured && !unread ? summary.latest : summary.highlight
@@ -117,7 +117,7 @@ function CardBody({ item, summary, featured, onOpen }: Row & { featured: boolean
     lastError || result, '上次检查 · ' + dateTime(lastCheckedAt)].filter(Boolean).join('\n')
   return <button type="button" className={ui.open} onClick={() => onOpen(item.id)}
     aria-label={'查看' + series.title} aria-description={label} title={label}>
-    <span className={ui.poster}><Cover url={series.coverUrl} title={series.title} /></span>
+    <span className={ui.poster}><Cover url={series.coverUrl} title={series.title} priority={priority} /></span>
     <span className={ui.identity}>
       <strong>{series.title}</strong>
       <span className={ui.metadata}>
@@ -138,7 +138,7 @@ function CardBody({ item, summary, featured, onOpen }: Row & { featured: boolean
 function Highlights({ rows, unread, renderCard }: {
   rows: Row[]
   unread: number
-  renderCard(row: Row, featured: boolean): React.JSX.Element
+  renderCard(row: Row, featured: boolean, priority: boolean): React.JSX.Element
 }): React.JSX.Element {
   const track = useRef<HTMLDivElement>(null)
   const [page, setPage] = useState(0)
@@ -152,7 +152,7 @@ function Highlights({ rows, unread, renderCard }: {
   }
   return <section className={ui.highlights} aria-labelledby="highlights-title">
     <div className={ui.heading}>
-      <h2 id="highlights-title">{rows[0].summary.latest ? '最近更新' : '最近添加'}</h2>
+      <h2 id="highlights-title"><Radio size={18} aria-hidden="true" />{rows[0].summary.latest ? '最近更新' : '最近添加'}</h2>
       {pages > 1 && <span>{rows.length} 部</span>}
       {unread > 0 && <span className={ui.unread}>{unread} 部未读</span>}
       {pages > 1 && <div className={ui.controls}>
@@ -173,7 +173,7 @@ function Highlights({ rows, unread, renderCard }: {
         if (!expanded && pages > 1) setPage(Math.round(rail.scrollLeft / (rail.children[1] as HTMLElement).offsetLeft))
       }}>
       {Array.from({ length: pages }, (_, i) => <div key={i} className={ui.grid}>
-        {rows.slice(i * pageSize, (i + 1) * pageSize).map(row => renderCard(row, true))}
+        {rows.slice(i * pageSize, (i + 1) * pageSize).map(row => renderCard(row, true, i === current))}
       </div>)}
     </div>
     {!expanded && pages > 1 && pages <= 9 && <div className={ui.dots}>
@@ -209,9 +209,9 @@ export function WatchList({ snapshot, busy, onDiscover, onOpen, onRead, onCheck,
   ).sort((a, b) => sortRows(a, b, sort))
   const clearFilter = (): void => { setQuery(''); setFilter('all') }
 
-  const renderCard = ({ item, summary }: Row, featured: boolean): React.JSX.Element =>
+  const renderCard = ({ item, summary }: Row, featured: boolean, priority = false): React.JSX.Element =>
     <article key={item.id} className={ui.card} data-unread={summary.unread > 0} data-featured={featured}>
-      <CardBody item={item} summary={summary} featured={featured} onOpen={onOpen} />
+      <CardBody item={item} summary={summary} featured={featured} priority={priority} onOpen={onOpen} />
       <div className={ui.actions}>
         <DropdownMenu.Root>
           <DropdownMenu.Trigger>
@@ -267,7 +267,7 @@ export function WatchList({ snapshot, busy, onDiscover, onOpen, onRead, onCheck,
     {showHighlights && <Highlights key={groups.featured.length > pageSize ? 'multiple' : 'single'}
       rows={groups.featured} unread={groups.unread} renderCard={renderCard} />}
     {showHighlights && visible.length > 0 && <div className={ui.heading}>
-      <h2>其他追更</h2><span>{visible.length} 部</span>
+      <h2><Library size={18} aria-hidden="true" />其他追更</h2><span>{visible.length} 部</span>
     </div>}
     {!showHighlights && visible.length === 0 && <EmptyState
       title={!rows.length ? '还没有追更作品' : filter === 'reservable' && !query ? '暂无可预约作品' : filter === 'updates' && !query ? '没有未读更新' : '没有匹配的作品'}
@@ -278,7 +278,7 @@ export function WatchList({ snapshot, busy, onDiscover, onOpen, onRead, onCheck,
       {!rows.length ? '加入作品后，首次检查会记录已有的季和集。' : filter === 'reservable' && !query ? '检查到可预约的新季时，作品会出现在这里。' : filter === 'updates' && !query ? '新发现的季和分集会显示在这里。' : '可以调整上方筛选或搜索关键词。'}
     </EmptyState>}
     {visible.length > 0 && <div className={grid ? ui.grid : ui.list}>
-      {visible.map(row => renderCard(row, false))}
+      {visible.map((row, i) => renderCard(row, false, !showHighlights && i < pageSize))}
     </div>}
 
     <AlertDialog.Root open={Boolean(removing)} onOpenChange={open => !open && setRemoving(null)}>

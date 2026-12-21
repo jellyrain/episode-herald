@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Dialog, Spinner, Switch } from '@radix-ui/themes'
 import { BellRing, Check, CheckCheck, ChevronLeft, Clock3, Plus, X } from 'lucide-react'
-import type { SeasonCard, SeriesDetails, UpdateEvent, WatchItem } from '../../../shared/types'
+import type { SeasonCard, SeriesCard, SeriesDetails, UpdateEvent, WatchItem } from '../../../shared/types'
 import { orderedSeasons, releasedSeasonFor } from '../../../shared/seasons'
 import { Tags } from './PageControls'
 import { Cover, ErrorBanner } from './Common'
@@ -12,6 +12,7 @@ import styles from '../App.module.css'
 
 interface SeriesDialogProps {
   id: string
+  preview?: SeriesCard
   knownSeasons?: SeasonCard[]
   watches: WatchItem[]
   events: UpdateEvent[]
@@ -19,22 +20,28 @@ interface SeriesDialogProps {
   busy: boolean
   mutationError: string
   previousTitle?: string
+  showNovel?: boolean
   onClose(): void
-  onRelated(id: string, previousTitle: string): void
+  onRelated(id: string, previousTitle: string, returnToNovel?: boolean, preview?: SeriesCard): void
   onSeason(id: string, seasons: SeasonCard[]): void
   onBack?(): void
   onFollow(id: string): Promise<boolean>
   onWatchSeasons(id: string, value: boolean): void
 }
 
-export function SeriesDialog({ id, knownSeasons, watches, events, onRead, busy, mutationError, previousTitle, onClose, onRelated, onSeason, onBack, onFollow, onWatchSeasons }: SeriesDialogProps): React.JSX.Element {
+export function SeriesDialog({ id, preview, knownSeasons, watches, events, onRead, busy, mutationError, previousTitle, showNovel, onClose, onRelated, onSeason, onBack, onFollow, onWatchSeasons }: SeriesDialogProps): React.JSX.Element {
   const headingRef = useRef<HTMLHeadingElement>(null)
+  const [info, setInfo] = useState<SeriesCard>()
   const [details, setDetails] = useState<SeriesDetails | null>(null)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
   const [loading, setLoading] = useState(true)
   useEffect(() => {
     let alive = true
+    // Both calls share one in-flight series request. The directory can arrive later.
+    void window.hongguo.seriesCard(id).then(result => {
+      if (alive && result.ok) setInfo(result.value)
+    }).catch(() => { /* The full query owns error handling and retry. */ })
     void window.hongguo.details(id).then(unwrap).then(value => { if (alive) setDetails(value) }).catch(e => { if (alive) setError(messageOf(e)) }).finally(() => { if (alive) setLoading(false) })
     return () => { alive = false }
   }, [id, retry])
@@ -54,8 +61,11 @@ export function SeriesDialog({ id, knownSeasons, watches, events, onRead, busy, 
   const summary = watch && watchSummary(watch, events)
   const update = summary?.highlight ?? summary?.latest
   const seriesWatch = watches.find(item => item.watchSeasons && seasons.some(season => season.id === item.id))
-  const series = details?.series ?? watch?.series
-  const title = series?.title ?? seasons.find(season => season.id === id)?.title
+  const season = knownSeasons?.find(row => row.id === id)
+  const initial: SeriesCard | undefined = watch?.series ?? preview ?? (season && { ...season, tags: [] })
+  const series = details?.series ?? info ?? initial
+  const description = series?.description || initial?.description
+  const title = series?.title
   const backLabel = previousTitle ? `返回《${previousTitle}》` : '返回上一部'
   return <Dialog.Root open onOpenChange={open => !open && onClose()}><Dialog.Content maxWidth="736px" className={styles.detailDialog}
     onOpenAutoFocus={event => {
@@ -71,17 +81,17 @@ export function SeriesDialog({ id, knownSeasons, watches, events, onRead, busy, 
       </button>}
       <Dialog.Close><button type="button" className={styles.closeDetail} aria-label="关闭详情"><X size={18} /></button></Dialog.Close>
     </header>
-    <Dialog.Description size="2" color="gray">{'作品编号 ' + id}</Dialog.Description>
+    <Dialog.Description className={styles.detailId}>{'作品编号 ' + id}</Dialog.Description>
     {mutationError && <ErrorBanner>{mutationError}</ErrorBanner>}
-    {loading && <div className={styles.loadingLine}><Spinner />正在查询作品…</div>}
     {error && <><ErrorBanner>{error}</ErrorBanner><Button variant="soft" onClick={() => { setError(''); setLoading(true); setRetry(n => n + 1) }}>重试查询</Button></>}
     {series && <div className={styles.detailIntro}>
-      <Cover url={series.coverUrl} title={series.title} large />
+      <Cover url={series.coverUrl ?? initial?.coverUrl} title={series.title} pending={loading} large />
       <div>
         <Tags items={[...(series.episodeCount === undefined ? [] : [series.episodeCount + ' 集']), ...series.tags]} />
-        <p>{series.description || '暂无作品简介。'}</p>
+        {description ? <p>{description}</p> : loading ? <div className={styles.descriptionSkeleton} aria-hidden="true"><i /><i /><i /></div> : <p>暂无作品简介。</p>}
       </div>
     </div>}
+    {loading && <div className={styles.loadingLine} role="status"><Spinner />{info ? '正在加载关联季…' : '正在查询作品…'}</div>}
     {watch && summary && <div className={styles.checkSummary}>
       {update && <div data-unread={!!summary.unread}>
         <BellRing size={16} /><span>
@@ -102,7 +112,11 @@ export function SeriesDialog({ id, knownSeasons, watches, events, onRead, busy, 
     {details?.seasonWarning && <ErrorBanner>{details.seasonWarning}</ErrorBanner>}
     {seasons.length > 0 && <SeasonRows seasons={seasons} currentId={id} onSelect={next => onSeason(next, seasons)} />}
     {watch && <div className={styles.settingRow}><div><strong id="watch-seasons-label">同时留意新季</strong><p>自动发现关联的新一季，并继续检查其新集。</p></div><Switch checked={watch.watchSeasons} onCheckedChange={value => onWatchSeasons(id, value)} disabled={busy} aria-labelledby="watch-seasons-label" /></div>}
-    {details && <><SourceNovel novel={details.originalNovel} /><SimilarShows id={id} onOpen={next => onRelated(next, details.series.title)} /></>}
-    <div className={styles.dialogActions}><Dialog.Close><Button variant="soft" color="gray">关闭</Button></Dialog.Close><Button disabled={busy || Boolean(watch || seriesWatch) || !series} onClick={() => void onFollow(id)}>{watch || seriesWatch ? <><Check size={16} />{watch ? '已在追更清单' : seriesWatch?.paused ? '系列追更已暂停' : '已随系列追更'}</> : <><Plus size={16} />加入追更</>}</Button></div>
+    {details && <>
+      <SourceNovel details={details} watches={watches} initiallyOpen={showNovel}
+        onOpen={(next, card) => onRelated(next, details.originalNovel?.title || '原著详情', true, card)} />
+      <SimilarShows id={id} onOpen={card => onRelated(card.id, details.series.title, false, card)} />
+    </>}
+    <div className={styles.dialogActions}><Dialog.Close><Button variant="soft" color="gray">关闭</Button></Dialog.Close><Button disabled={busy || Boolean(watch || seriesWatch) || !details} onClick={() => void onFollow(id)}>{watch || seriesWatch ? <><Check size={16} />{watch ? '已在追更清单' : seriesWatch?.paused ? '系列追更已暂停' : '已随系列追更'}</> : <><Plus size={16} />加入追更</>}</Button></div>
   </Dialog.Content></Dialog.Root>
 }

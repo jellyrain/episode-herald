@@ -1,10 +1,11 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, Dialog, Spinner } from '@radix-ui/themes'
 import { BookOpen, ChevronDown, ChevronRight, BookOpenText, Flame, Layers, Sparkles } from 'lucide-react'
-import type { OriginalNovel, SeasonCard, SimilarSeries } from '../../../shared/types'
+import type { SeasonCard, SeriesCard, SeriesDetails, SimilarSeries, WatchItem } from '../../../shared/types'
 import { messageOf, unwrap } from '../lib'
 import { Cover } from './Common'
 import { Tags } from './PageControls'
+import { NovelAdaptations } from './NovelAdaptations'
 import styles from '../App.module.css'
 
 const compactHeat = new Intl.NumberFormat('zh-CN', { notation: 'compact', maximumFractionDigits: 1 })
@@ -89,10 +90,10 @@ export function SeasonRows({ seasons, currentId, onSelect }: {
   </section>
 }
 
-function DetailSection({ title, icon, children, onExpand }: {
-  title: string; icon: ReactNode; children: ReactNode; onExpand?(): void
+function DetailSection({ title, icon, children, onExpand, initiallyOpen = false }: {
+  title: string; icon: ReactNode; children: ReactNode; onExpand?(): void; initiallyOpen?: boolean
 }): React.JSX.Element {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(initiallyOpen)
   const bodyId = useId()
   return <section className={styles.detailSection}>
     <h3><button type="button" aria-expanded={open} aria-controls={bodyId} onClick={() => {
@@ -103,19 +104,27 @@ function DetailSection({ title, icon, children, onExpand }: {
   </section>
 }
 
-export function SourceNovel({ novel }: { novel?: OriginalNovel }): React.JSX.Element {
-  return <DetailSection title="原著小说" icon={<BookOpen size={16} />}>
+export function SourceNovel({ details, watches, onOpen, initiallyOpen = false }: {
+  details: SeriesDetails; watches: WatchItem[]; onOpen(id: string, card?: SeriesCard): void; initiallyOpen?: boolean
+}): React.JSX.Element {
+  const novel = details.originalNovel
+  const [open, setOpen] = useState(initiallyOpen)
+  const heading = useRef<HTMLHeadingElement>(null)
+  return <DetailSection title="原著小说" icon={<BookOpen size={16} />} initiallyOpen={initiallyOpen}>
     {novel ? <div className={styles.novelCard}>
       {novel.coverUrl && <Cover url={novel.coverUrl} title={novel.title ?? '原著小说'} />}
       <div className={styles.novelInfo}><strong>{novel.title || '书名暂未公开'}</strong>
         <Tags items={[...new Set([...(novel.statusLabel ? [novel.statusLabel] : []), ...novel.tags])]} />
         {novel.bookId && <small>书籍编号 {novel.bookId}</small>}
       </div>
-      <Dialog.Root>
+      <Dialog.Root open={open} onOpenChange={setOpen}>
         <Dialog.Trigger><Button size="1" variant="surface" className={styles.openNovel}><BookOpenText size={14} />查看原著详情</Button></Dialog.Trigger>
-        <Dialog.Content maxWidth="480px" className={styles.detailDialog}>
+        <Dialog.Content maxWidth="600px" className={styles.detailDialog} onOpenAutoFocus={event => {
+          event.preventDefault()
+          heading.current?.focus({ preventScroll: true })
+        }}>
           <Dialog.Description size="2" color="gray" mb="1">原著详情</Dialog.Description>
-          <Dialog.Title>{novel.title || '原著小说'}</Dialog.Title>
+          <Dialog.Title className={styles.detailTitle} ref={heading} tabIndex={-1}>{novel.title || '原著小说'}</Dialog.Title>
           <div className={styles.bookDetails}>
             {novel.coverUrl && <Cover url={novel.coverUrl} title={novel.title ?? '原著小说'} large />}
             <dl>
@@ -127,7 +136,7 @@ export function SourceNovel({ novel }: { novel?: OriginalNovel }): React.JSX.Ele
               {novel.bookId && <><dt>书籍编号</dt><dd>{novel.bookId}</dd></>}
             </dl>
           </div>
-          <div className={styles.dialogActions}><Dialog.Close><Button variant="surface">返回作品</Button></Dialog.Close></div>
+          {open && <NovelAdaptations source={details} watches={watches} onOpen={onOpen} />}
         </Dialog.Content>
       </Dialog.Root>
     </div> : <p className={styles.similarStatus}>红果暂未提供原著信息。</p>}
@@ -139,7 +148,7 @@ type Recommendations =
   | { state: 'error'; message: string }
   | { state: 'ready'; items: SimilarSeries[] }
 
-export function SimilarShows({ id, onOpen }: { id: string; onOpen(id: string): void }): React.JSX.Element {
+export function SimilarShows({ id, onOpen }: { id: string; onOpen(card: SeriesCard): void }): React.JSX.Element {
   const [result, setResult] = useState<Recommendations>({ state: 'idle' })
   async function load(): Promise<void> {
     setResult({ state: 'loading' })
@@ -154,7 +163,7 @@ export function SimilarShows({ id, onOpen }: { id: string; onOpen(id: string): v
       : result.state !== 'ready' ? <div className={styles.similarStatus}><Spinner size="1" />正在查找同题材作品…</div>
       : !result.items.length ? <p className={styles.similarStatus}>暂无匹配题材的作品。</p>
       : <div className={styles.similarGrid}>{result.items.map(({ series, matchedTags }) =>
-        <button key={series.id} type="button" className={styles.similarCard} onClick={() => onOpen(series.id)} aria-label={`查看类似剧：${series.title}`}>
+        <button key={series.id} type="button" className={styles.similarCard} onClick={() => onOpen(series)} aria-label={`查看类似剧：${series.title}`}>
           <Cover url={series.coverUrl} title={series.title} />
           <span><strong>{series.title}</strong><small>{matchedTags.slice(0, 2).join(' · ')}</small></span>
         </button>)}</div>}

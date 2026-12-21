@@ -5,7 +5,8 @@ import { test, type TestContext } from 'node:test'
 import { Monitor, type MonitorProvider } from '../src/main/monitor'
 import { Store } from '../src/main/store'
 import { watchSummary } from '../src/shared/watch-summary'
-import { normalizeSeasonList, UserFacingError, type Inspection } from '../src/main/provider'
+import { normalizeSeasonList, Provider, UserFacingError, type Inspection } from '../src/main/provider'
+import type { Client } from 'openhongguo'
 import type { BrowsePage, FilterRow, SeasonCard, SeriesDetails, WatchItem } from '../src/shared/types'
 
 const first = '7690163276214176792'
@@ -909,6 +910,70 @@ test('16 seasons: poll the latest release, all pending seasons and both directio
   await check(rows, monitor, true)
   assert.equal(watch().lastError, undefined)
   assert.equal(notices.length, 4)
+})
+
+test('a revised season and a zero-episode entry ahead of a published spin-off recover without false notifications', async context => {
+  const dataPath = mkdtempSync(join(__dirname, 'hongguo-season-revision-'))
+  const fourth = '7637517119122312254', pending = '7720663010221493272', spinOff = '7712754013699066904'
+  const root = '7621200213801176126'
+  const seasons = [
+    { series_id: root, title: '万妖图录传第一季', index: 1, episode_count: 1 },
+    { series_id: fourth, title: '万妖图录传第四季', index: 4, episode_count: 70 },
+    { series_id: pending, title: '万妖图录传第十七季', index: 17, episode_count: undefined },
+    { series_id: spinOff, title: '万妖图录传之云州异客', index: 18, episode_count: 84 }
+  ]
+  const limited = Object.assign(new Error(), { code: 'ANONYMOUS_LIMITED' })
+  let fourthCount = 69
+  let pendingCount = 0
+  let note: string | undefined
+  const client: Partial<Client> = {
+    seasons: async () => ({ id: '91000', seasons, season_count: seasons.length }),
+    getSeries: async id => {
+      const row = seasons.find(s => s.series_id === id)!
+      return { id, title: row.title, season_index: row.index, right_text: id === pending ? note : undefined,
+        episode_count: id === fourth ? fourthCount : row.episode_count }
+    },
+    getSeriesBatch: async () => { throw limited },
+    listEpisodes: async id => {
+      if (id === pending && !pendingCount) throw limited
+      const count = id === pending ? pendingCount : id === fourth ? fourthCount : id === spinOff ? 84 : 1
+      return { items: Array.from({ length: count }, (_, i) => ({
+        id: id + String(i + 1), series_id: id, number: i + 1, playable: true
+      })), has_more: false }
+    }
+  }
+  const provider = new Provider('', Promise.resolve(client as Client))
+  const notices: string[] = []
+  const store = new Store(dataPath)
+  const monitor = new Monitor(dataPath, () => {}, title => notices.push(title), provider, store)
+  context.after(() => { monitor.dispose(); rmSync(dataPath, { recursive: true, force: true }) })
+  await monitor.follow(root)
+  assert.match(monitor.snapshot().watches[0].lastError!, /第十七季.*匿名查询/)
+  fourthCount = 68
+  note = '全0集'
+  const recovered = await monitor.checkNow()
+  assert.equal(recovered.watches[0].lastError, undefined)
+  assert.equal(recovered.watches[0].baselineReady, true)
+  assert.deepEqual(recovered.watches[0].reservationSeasons, [])
+  assert.equal(recovered.watches[0].knownEpisodeCount, 1 + 68 + 84)
+  assert.deepEqual(store.watch(root)!.seasons[fourth].retiredEpisodeIds, [fourth + '69'])
+  assert.equal(recovered.events.length, 0)
+  note = '全2集'
+  const notYetVerified = await monitor.checkNow()
+  assert.match(notYetVerified.watches[0].lastError!, /第十七季.*匿名查询/)
+  assert.equal(notYetVerified.events.length, 0)
+  fourthCount = 69
+  pendingCount = 2
+  await monitor.checkNow()
+  const checked = await monitor.checkNow(root)
+  assert.deepEqual(checked.events.map(e => e.seriesId), [pending])
+  assert.match(checked.events[0].message, /新增 2 集/)
+  assert.equal(notices.length, 1)
+  pendingCount = 0
+  note = '全0集'
+  const unavailable = await monitor.checkNow(root)
+  assert.match(unavailable.watches[0].lastError!, /第十七季.*匿名查询/)
+  assert.equal(unavailable.watches[0].knownEpisodeCount, 1 + 69 + 2 + 84)
 })
 
 for (const count of [69, 113]) {
